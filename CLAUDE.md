@@ -15,7 +15,7 @@ Tray icon + small popup that shows the battery level of connected Bluetooth head
 - The feature breakdown, one OpenSpec change per item, is in [ROADMAP.md](ROADMAP.md). Keep its Status section current.
 - Architecture decisions are recorded in [adr/](adr/README.md). A changed decision gets a new ADR (mark the old one superseded) and must also update this file, ROADMAP.md and design/README.md.
 - One change per roadmap item. Do not start code before the change's proposal, design and tasks are approved by Sammy. Out-of-scope findings become their own change.
-- Start with changes 00 (design system adoption) and 01 (backend spike); they can run in parallel. Do not scaffold app UI before 00 is approved.
+- Start with 01 (backend spike). 00 can start in parallel with design and licence work; its Qt spike and `tokens.py` wait for 01's `pyproject.toml`. Do not scaffold app UI before 00 is approved.
 
 ## Visual source of truth: `./design/`
 
@@ -51,7 +51,7 @@ assets/ (fonts, icons as SVG, tones) + LICENSES.md
 src/budbattery/
   __main__.py        # QApplication, single-instance check (QLocalServer/QLocalSocket)
   backend/ base.py cfgmgr.py winrt_status.py fake.py
-  service.py         # polling, grouping by MAC, reminder engine hookup, signals
+  service.py         # polling, grouping by MAC, tracked set, reminder engine hookup, signals
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
   ui/ tokens.py tray.py + qml/ (popup, detail, settings, dialog, components)
@@ -82,6 +82,7 @@ tests/
 - On opening the UI, list **all candidate devices** the backend finds (every known device, connected or not), grouped by MAC. The user selects which one is tracked. Live levels may be shown for untracked devices in the list, but only the tracked device gets tray display, reminders, history and visualization.
 - **MVP: exactly one tracked device.** Selecting another replaces the current one. The model is a set of tracked MACs so multi-device can be added later without migration; no multi-device UI or logic now (YAGNI).
 - The selection persists across restarts. If the tracked device is not found, show it as disconnected/not found; never silently untrack it.
+- An empty tracked set means nothing is tracked; never auto-pick a device. Disconnected devices can be selected.
 
 ## Reminders
 
@@ -97,12 +98,12 @@ tests/
 
 - **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). Only the colour/state variant (healthy, warning, critical, disconnected, no device) differs. Three-digit `100` needs smaller digits; decided in change 00.
 - **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The design's tile + number + bar is the large-size variant; at 16 px the icon may simplify to a bold number on a status colour (no border, no bar). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `EarFun Air Pro 4 — 10%`.
-- Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states. Sparkline and time-left are non-MVP and absent until history exists.
+- Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S7 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted with a hollow dashed bar and "Last seen". Sparkline and time-left are non-MVP and absent until history exists.
 - Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
 - Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
 - Notifications: `QSystemTrayIcon.showMessage` (Windows toast).
 - Settings storage: `QSettings` or a small JSON in `%APPDATA%`. History: stdlib `sqlite3`.
-- Not yet designed (change 00 must add): add/edit rule editor, empty/error states (no paired devices, Bluetooth off, tracked device not found, bad tone upload), tray right-click menu, keyboard focus styling, segmented control and tone upload states.
+- Not yet designed (change 00 must add): add/edit rule editor, empty/error states (no paired devices, Bluetooth off, tracked device not found, bad tone upload, nothing tracked, nothing connected; device-list subgroups and disconnected row style), tray right-click menu, keyboard focus styling, segmented control and tone upload states.
 
 ## Priorities
 
