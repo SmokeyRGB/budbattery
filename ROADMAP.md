@@ -40,7 +40,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - The persisted tracked MAC set lives in change 03 (`config.py`), not in the selection change (ADR 0015).
 - An empty tracked set means nothing is tracked; no auto-pick, and disconnecting never untracks (ADR 0016).
 - Disconnected devices can be selected; the card then opens in S6 (ADR 0016).
-- The popup has states S1–S7 with self-explanatory messages; 03 publishes them (ADR 0016).
+- The popup has states S1–S8 with self-explanatory messages; 03 publishes them (ADR 0016).
+- UI strings go through Qt `qsTr`/`tr` with `.ts` files; English only for now, translations can be added later (ADR 0016).
 - Device list has "Connected" / "Not connected" subgroups; disconnected rows are muted with a hollow dashed bar and "Last seen 2 d: 60%" (ADR 0016).
 - "Not connected" is collapsed when at least one device is connected, expanded when none is (ADR 0016).
 
@@ -48,7 +49,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 | # | Change | Scope | Done when |
 |---|---|---|---|
-| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (adds PySide6 to 01's `pyproject.toml`) (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, states S1–S7, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling, segmented control states). Update `design/` accordingly. | Sammy approves the spike result, tray icon renders and the added screens. |
+| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (adds PySide6 to 01's `pyproject.toml`) (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling, segmented control states). Update `design/` accordingly. | Sammy approves the spike result, tray icon renders and the added screens. |
 | 01 | `backend-spike` | Creates `pyproject.toml` (uv, ruff, pytest; 00 depends on it) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | Sammy runs it; output matches his PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
 | 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property or `winrt_status.py`, per 01). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
 
@@ -56,9 +57,9 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 | # | Change | Scope | Depends on |
 |---|---|---|---|
-| 03 | `device-service` | `service.py`: polling, latest state per device, Qt signals, staleness hint, persisted tracked MAC set (`config.py`; empty means nothing tracked), publishes S1–S7. | 02 |
-| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit); renders S1–S3 and S6–S7 in the icon and tooltip. Fake backend first, then real. | 03, 00 |
-| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S7, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. | 04, 00 |
+| 03 | `device-service` | `service.py`: polling, latest state per device, Qt signals, staleness hint, persisted tracked MAC set (`config.py`; empty means nothing tracked), publishes S1–S8. | 02 |
+| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip. Fake backend first, then real. | 03, 00 |
+| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. | 04, 00 |
 | 06 | `device-selection` | Adds only the "Track this device" selector to the popup list; persistence sits in 03. Missing tracked device shown as not found. Tray follows the tracked device. | 05 |
 
 ## Phase 2: Reminders and settings
