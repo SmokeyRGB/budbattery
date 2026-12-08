@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+Decisions made with the owner on 2026-12-08 (planning session). Format: Status, Context, Decision, Consequences. A new decision that changes an old one gets a new ADR; the old one is marked `Superseded by NNNN`.
+
+Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction, must be validated by a named change before it is final).
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Accepted |
+| [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted |
+| [0003](0003-cfgmgr32-backend.md) | Read battery via ctypes + cfgmgr32, not PowerShell | Accepted |
+| [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted (method Proposed) |
+| [0005](0005-single-tracked-device.md) | MVP tracks exactly one device | Accepted |
+| [0006](0006-reminder-rules.md) | Reminder rules: level + set of actions, fire once per downward crossing | Accepted |
+| [0007](0007-remind-again-and-modal-dialog.md) | "Remind again at N%" and a non-focus-stealing modal dialog | Accepted |
+| [0008](0008-no-charging-state.md) | Charging state is not tracked | Accepted |
+| [0009](0009-windows-10-compat-function-first.md) | Windows 10 + 11, function first, design second | Accepted |
+| [0010](0010-qml-ui-toolkit.md) | QML for windows, Widgets for the tray | Proposed (spike in change 00) |
+| [0011](0011-runtime-painted-tray-icon.md) | Tray icon is a runtime-painted number, DPI and taskbar-theme aware | Accepted |
+| [0012](0012-design-folder-source-of-truth.md) | `./design` is the visual source of truth, adapted to decisions | Accepted |
+| [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
+| [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |

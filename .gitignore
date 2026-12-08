@@ -1,0 +1,21 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+*.spec
+
+# Local data and secrets
+.env
+.env.*
+*.db
+*.sqlite
+
+# Editor and Claude local state
+.vscode/
+.idea/
+.claude/settings.local.json

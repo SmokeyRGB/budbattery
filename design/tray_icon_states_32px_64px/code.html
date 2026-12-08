@@ -1,0 +1,436 @@
+<!DOCTYPE html><!-- ADAPTED 2026-12-08 to project decisions. Read design/README.md before using this mock: preview-only controls are not UI; charging, snooze/mute and Win11-only effects were removed; time-left/sparkline/history are non-MVP; tray icon sizes are decided in roadmap change 00. -->
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tray Icon States — budbattery</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#233662',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DCE2F9',
+        'light-on-primary-container': '#151B2C',
+        'light-secondary': '#585E72',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EBEDF7',
+        'light-on-secondary-container': '#2A3042',
+        'light-background': '#F7F6F3',
+        'light-on-background': '#181C22',
+        'light-surface': '#F7F6F3',
+        'light-surface-dim': '#E6E5E0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F0EC',
+        'light-surface-container': '#EAE9E4',
+        'light-surface-container-high': '#E2E1DC',
+        'light-surface-container-highest': '#D9D8D2',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#E1E2EC',
+        'light-on-surface-variant': '#4F535C',
+        'light-outline': '#74777F',
+        'light-outline-variant': '#D4D5DC',
+        'light-healthy': '#146C43',
+        'light-on-healthy': '#FFFFFF',
+        'light-healthy-container': '#D3F4E2',
+        'light-on-healthy-container': '#06371F',
+        'light-warning': '#9A4800',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FCE6D2',
+        'light-on-warning-container': '#461E00',
+        'light-critical': '#B42318',
+        'light-on-critical': '#FFFFFF',
+        'light-critical-container': '#FEE4E2',
+        'light-on-critical-container': '#550D08',
+        'light-disconnected': '#5B616E',
+        'light-on-disconnected': '#FFFFFF',
+        'light-disconnected-container': '#E8EAEE',
+        'light-on-disconnected-container': '#2B2F36',
+        'light-error': '#B42318',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#B3C5FA',
+        'dark-on-primary': '#1C2F5A',
+        'dark-primary-container': '#334572',
+        'dark-on-primary-container': '#DAE2FF',
+        'dark-secondary': '#C0C6DD',
+        'dark-on-secondary': '#2A3042',
+        'dark-secondary-container': '#2D3240',
+        'dark-on-secondary-container': '#DCE2F9',
+        'dark-background': '#101318',
+        'dark-on-background': '#E6E8EE',
+        'dark-surface': '#14171D',
+        'dark-surface-dim': '#0E1015',
+        'dark-surface-bright': '#2A2E37',
+        'dark-surface-container-lowest': '#0C0E13',
+        'dark-surface-container-low': '#191D24',
+        'dark-surface-container': '#1E222B',
+        'dark-surface-container-high': '#262B35',
+        'dark-surface-container-highest': '#303642',
+        'dark-on-surface': '#E6E8EE',
+        'dark-surface-variant': '#2E333E',
+        'dark-on-surface-variant': '#AEB4C0',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#2F3440',
+        'dark-healthy': '#5FD397',
+        'dark-on-healthy': '#05331C',
+        'dark-healthy-container': '#0F4D2F',
+        'dark-on-healthy-container': '#C7F6DC',
+        'dark-warning': '#F5A65B',
+        'dark-on-warning': '#421D00',
+        'dark-warning-container': '#5C2B00',
+        'dark-on-warning-container': '#FCE6D2',
+        'dark-critical': '#F9897E',
+        'dark-on-critical': '#540B06',
+        'dark-critical-container': '#7A1610',
+        'dark-on-critical-container': '#FEE4E2',
+        'dark-disconnected': '#9AA0AC',
+        'dark-on-disconnected': '#1D2026',
+        'dark-disconnected-container': '#2A2E37',
+        'dark-on-disconnected-container': '#D4D7DF',
+        'dark-error': '#F9897E',
+        'dark-on-error': '#540B06',
+      },
+      borderRadius: {
+        'bar': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['44px', { lineHeight: '48px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-hero-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0em', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.005em', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.005em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'popup-enter': '180ms',
+        'bar-ease': '280ms',
+        'dialog-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'popup-enter': '0ms',
+        'bar-ease': '0ms',
+        'dialog-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'popup-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'bar-ease': 'cubic-bezier(0.2, 0, 0, 1)',
+        'dialog-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body p-gutter-xl">
+  <div class="w-full max-w-[780px] mx-auto flex flex-col gap-gutter-lg">
+    <header class="flex items-baseline justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-md">
+      <div>
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Tray Icon States (QPainter)</h1>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">High-legibility numeral + bottom status bar rendered at runtime for 32 px and 64 px Windows 11 taskbar DPIs.</p>
+      </div>
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">16–32 px · Light &amp; Dark</span>
+    </header>
+
+    <div class="grid grid-cols-1 gap-gutter-lg">
+      <!-- Light Taskbar Row -->
+      <section class="rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-lg">
+        <div class="flex items-center justify-between mb-gutter-md">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Light Taskbar</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Dark ink on translucent light tray</span>
+        </div>
+        <div class="grid grid-cols-5 gap-gutter-md">
+          <!-- Normal 84% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Normal</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Normal 84% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#FFFFFF" fill-opacity="0.75" stroke="#D4D5DC" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#181C22">84</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#E2E1DC"></rect>
+                  <rect x="5" y="24" width="18.5" height="3" rx="1.5" fill="#146C43"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Normal 84% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#FFFFFF" fill-opacity="0.85" stroke="#D4D5DC" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#181C22">84</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#E2E1DC"></rect>
+                  <rect x="10" y="48" width="37" height="6" rx="3" fill="#146C43"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Low 22% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Low</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Low 22% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#FCE6D2" fill-opacity="0.7" stroke="#9A4800" stroke-opacity="0.4" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#461E00">22</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#E2E1DC"></rect>
+                  <rect x="5" y="24" width="6" height="3" rx="1.5" fill="#9A4800"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Low 22% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#FCE6D2" fill-opacity="0.75" stroke="#9A4800" stroke-opacity="0.45" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#461E00">22</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#E2E1DC"></rect>
+                  <rect x="10" y="48" width="12" height="6" rx="3" fill="#9A4800"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Critical 9% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Critical</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Critical 9% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#FEE4E2" stroke="#B42318" stroke-opacity="0.55" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#550D08">9</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#F1C7C3"></rect>
+                  <rect x="5" y="24" width="3.5" height="3" rx="1.5" fill="#B42318"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Critical 9% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#FEE4E2" stroke="#B42318" stroke-opacity="0.6" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#550D08">9</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#F1C7C3"></rect>
+                  <rect x="10" y="48" width="7" height="6" rx="3" fill="#B42318"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Disconnected -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Disconnected</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Disconnected at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#E8EAEE" stroke="#5B616E" stroke-opacity="0.4" stroke-dasharray="3 2" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="600" font-size="13" fill="#5B616E">90</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#D4D5DC"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Disconnected at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#E8EAEE" stroke="#5B616E" stroke-opacity="0.45" stroke-dasharray="5 4" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="600" font-size="26" fill="#5B616E">90</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#D4D5DC"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- No Device -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">No device</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="No device at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#F1F0EC" stroke="#D4D5DC" stroke-width="1"></rect>
+                  <path d="M10 18v-2a6 6 0 0 1 12 0v2" fill="none" stroke="#5B616E" stroke-width="2" stroke-linecap="round"></path>
+                  <rect x="8.5" y="16" width="3" height="6" rx="1.5" fill="#5B616E"></rect>
+                  <rect x="20.5" y="16" width="3" height="6" rx="1.5" fill="#5B616E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="No device at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#F1F0EC" stroke="#D4D5DC" stroke-width="2"></rect>
+                  <path d="M20 36v-4a12 12 0 0 1 24 0v4" fill="none" stroke="#5B616E" stroke-width="4" stroke-linecap="round"></path>
+                  <rect x="17" y="32" width="6" height="12" rx="3" fill="#5B616E"></rect>
+                  <rect x="41" y="32" width="6" height="12" rx="3" fill="#5B616E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dark Taskbar Row -->
+      <section class="rounded-md bg-dark-surface border border-dark-outline-variant p-gutter-lg">
+        <div class="flex items-center justify-between mb-gutter-md">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">Dark Taskbar</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">Light ink on dark Windows 11 tray</span>
+        </div>
+        <div class="grid grid-cols-5 gap-gutter-md">
+          <!-- Normal 84% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-dark-surface-container border border-dark-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Normal</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Dark Normal 84% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#1E222B" stroke="#2F3440" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#E6E8EE">84</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#2E333E"></rect>
+                  <rect x="5" y="24" width="18.5" height="3" rx="1.5" fill="#5FD397"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Dark Normal 84% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#1E222B" stroke="#2F3440" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#E6E8EE">84</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#2E333E"></rect>
+                  <rect x="10" y="48" width="37" height="6" rx="3" fill="#5FD397"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Low 22% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-dark-surface-container border border-dark-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Low</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Dark Low 22% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#5C2B00" fill-opacity="0.55" stroke="#F5A65B" stroke-opacity="0.5" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#FCE6D2">22</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#2E333E"></rect>
+                  <rect x="5" y="24" width="6" height="3" rx="1.5" fill="#F5A65B"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Dark Low 22% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#5C2B00" fill-opacity="0.55" stroke="#F5A65B" stroke-opacity="0.55" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#FCE6D2">22</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#2E333E"></rect>
+                  <rect x="10" y="48" width="12" height="6" rx="3" fill="#F5A65B"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Critical 9% -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-dark-surface-container border border-dark-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Critical</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Dark Critical 9% at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#7A1610" fill-opacity="0.7" stroke="#F9897E" stroke-opacity="0.6" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#FEE4E2">9</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#540B06"></rect>
+                  <rect x="5" y="24" width="3.5" height="3" rx="1.5" fill="#F9897E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Dark Critical 9% at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#7A1610" fill-opacity="0.7" stroke="#F9897E" stroke-opacity="0.65" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="28" fill="#FEE4E2">9</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#540B06"></rect>
+                  <rect x="10" y="48" width="7" height="6" rx="3" fill="#F9897E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Disconnected -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-dark-surface-container border border-dark-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">Disconnected</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Dark Disconnected at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#2A2E37" fill-opacity="0.6" stroke="#9AA0AC" stroke-opacity="0.45" stroke-dasharray="3 2" stroke-width="1"></rect>
+                  <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="600" font-size="13" fill="#9AA0AC">90</text>
+                  <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#2E333E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Dark Disconnected at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#2A2E37" fill-opacity="0.6" stroke="#9AA0AC" stroke-opacity="0.5" stroke-dasharray="5 4" stroke-width="2"></rect>
+                  <text x="32" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="600" font-size="26" fill="#9AA0AC">90</text>
+                  <rect x="10" y="48" width="44" height="6" rx="3" fill="#2E333E"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- No Device -->
+          <div class="flex flex-col items-center gap-gutter-sm p-gutter-md rounded-sm bg-dark-surface-container border border-dark-outline-variant">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-dark-on-surface">No device</span>
+            <div class="flex items-end gap-gutter-md py-gutter-sm">
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="32" height="32" viewBox="0 0 32 32" aria-label="Dark No device at 32px">
+                  <rect x="1" y="1" width="30" height="30" rx="6" fill="#191D24" stroke="#2F3440" stroke-width="1"></rect>
+                  <path d="M10 18v-2a6 6 0 0 1 12 0v2" fill="none" stroke="#9AA0AC" stroke-width="2" stroke-linecap="round"></path>
+                  <rect x="8.5" y="16" width="3" height="6" rx="1.5" fill="#9AA0AC"></rect>
+                  <rect x="20.5" y="16" width="3" height="6" rx="1.5" fill="#9AA0AC"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">32px</span>
+              </div>
+              <div class="flex flex-col items-center gap-gutter-xs">
+                <svg width="64" height="64" viewBox="0 0 64 64" aria-label="Dark No device at 64px">
+                  <rect x="2" y="2" width="60" height="60" rx="12" fill="#191D24" stroke="#2F3440" stroke-width="2"></rect>
+                  <path d="M20 36v-4a12 12 0 0 1 24 0v4" fill="none" stroke="#9AA0AC" stroke-width="4" stroke-linecap="round"></path>
+                  <rect x="17" y="32" width="6" height="12" rx="3" fill="#9AA0AC"></rect>
+                  <rect x="41" y="32" width="6" height="12" rx="3" fill="#9AA0AC"></rect>
+                </svg>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">64px</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+
+</body></html>
