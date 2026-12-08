@@ -21,4 +21,4 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
 | [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
-| [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S7; device-list subgroups | Accepted |
+| [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted |
