@@ -6,7 +6,7 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Accepted |
+| [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Partially superseded by 0015 |
 | [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted |
 | [0003](0003-cfgmgr32-backend.md) | Read battery via ctypes + cfgmgr32, not PowerShell | Accepted |
 | [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted (method Proposed) |
@@ -20,3 +20,5 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0012](0012-design-folder-source-of-truth.md) | `./design` is the visual source of truth, adapted to decisions | Accepted |
 | [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
+| [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
+| [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S7; device-list subgroups | Accepted |
