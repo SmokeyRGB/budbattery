@@ -1,0 +1,122 @@
+# budbattery — Bluetooth headphone battery tracker (Windows)
+
+Tray icon + small popup that shows the battery level of connected Bluetooth headphones. Personal desktop tool. Global working agreements live in `~/.claude/CLAUDE.md`; this file only adds project specifics.
+
+## Hard constraints
+
+- **Windows 10 and 11 must both work.** Sammy's machine is Windows 10 (build 19045). No Win11-only features: no Mica/acrylic/DWM system backdrop, no Win11 DWM rounded corners, no Segoe UI Variable. Surfaces are solid or ~95 % opaque; we draw our own rounded corners and shadows.
+- **Function first, design second.** Where a design detail endangers legibility or function (notably tray icons), function wins. Within that, the UI should look as modern as possible.
+- **Every shipped asset (fonts, icons, tones) must allow private and commercial use.** Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with the attribution recorded and shown in the app. Not accepted: NonCommercial, NoDerivatives, share-alike/GPL, custom "free for personal use" terms. Prefer CC0 where choice exists. Record source URL, author and licence of each asset in `assets/LICENSES.md` before adding it. (Sammy confirmed OFL and Apache are fine; the CC-BY rule is my reading of "private and commercial use" and was not explicitly confirmed.)
+- Percent format is `84%` (no space) everywhere, including prose, tooltips and tests.
+
+## Workflow (OpenSpec)
+
+- Planning and implementation go through OpenSpec: `/opsx:explore` → `/opsx:propose` → `/opsx:apply` → `/opsx:archive`. Specs live in `openspec/`.
+- The feature breakdown, one OpenSpec change per item, is in [ROADMAP.md](ROADMAP.md). Keep its Status section current.
+- Architecture decisions are recorded in [adr/](adr/README.md). A changed decision gets a new ADR (mark the old one superseded) and must also update this file, ROADMAP.md and design/README.md.
+- One change per roadmap item. Do not start code before the change's proposal, design and tasks are approved by Sammy. Out-of-scope findings become their own change.
+- Start with changes 00 (design system adoption) and 01 (backend spike); they can run in parallel. Do not scaffold app UI before 00 is approved.
+
+## Visual source of truth: `./design/`
+
+- Read [design/README.md](design/README.md) **first**. It lists where the mocks were deliberately changed or must be ignored. The HTML mocks and `design/budbattery_design_system.md` have been adapted to those decisions; if anything still disagrees, `design/README.md` and this file win.
+- Tokens (colours, type, spacing, radii, motion) in `design/budbattery_design_system.md` map 1:1 to a `tokens.py` / QML theme singleton. UI code uses tokens, never ad-hoc colours or sizes.
+- The mocks are Tailwind HTML for reference only. Nothing from them is shipped. Preview-only controls (state switchers, theme toggles, fake taskbar) are not part of the UI.
+
+## Architecture
+
+Three layers, so the backend can be swapped (BLE, Linux later) and the UI tested with fake data:
+
+```
+Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, alerts) --Qt signals--> UI (tray + popup)
+                                                      |
+                                                SQLite (history)
+```
+
+```python
+@dataclass
+class Reading:
+    mac: str
+    name: str
+    battery: int | None
+    connected: bool
+    timestamp: datetime
+```
+
+Planned layout (create files only when a change needs them, YAGNI):
+
+```
+pyproject.toml
+assets/ (fonts, icons as SVG, tones) + LICENSES.md
+src/budbattery/
+  __main__.py        # QApplication, single-instance check (QLocalServer/QLocalSocket)
+  backend/ base.py cfgmgr.py winrt_status.py fake.py
+  service.py         # polling, grouping by MAC, reminder engine hookup, signals
+  reminders.py       # pure rule logic (no Qt)
+  storage.py         # SQLite history (non-MVP)
+  ui/ tokens.py tray.py + qml/ (popup, detail, settings, dialog, components)
+  config.py
+tests/
+```
+
+## UI toolkit (decided)
+
+- **QML (Qt Quick) for the popup, Detail and Settings windows and the reminder dialog.** The design needs many custom components (toggle, segmented control, battery bar, rule row, sparkline, chart) plus live light/dark switching and animations, which are shorter in QML. Tokens are exposed to QML as a theme singleton backed by `tokens.py`.
+- **Qt Widgets only for** `QSystemTrayIcon`, its menu, and the `QPainter` tray icon rendering.
+- Change 00 must include a spike on Windows 10 before committing: frameless transparent popup with self-drawn rounded corners and shadow, positioned near the taskbar, containing the hero card and a toggle. If the spike fails, fall back to Widgets and record why.
+- Tabular numerals (`tnum`) and font bundling are unverified; check against the installed Qt version in change 00.
+
+## Backend facts and decisions
+
+- Battery value: device property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`.
+- Read it via `ctypes` + `cfgmgr32.dll` (`CM_Get_Device_ID_List`, `CM_Locate_DevNode`, `CM_Get_DevNode_PropertyW`). Never shell out to PowerShell (about 1 s per call, flashes a console window). `wmi` is only a fallback.
+- Windows keeps the last battery value after disconnect, so a separate "connected" check is required. Only show a live value when connected; otherwise "Disconnected · Last seen 3 h ago: 90%".
+  - Candidate 1: property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the Bluetooth device node. **Undocumented, unverified. Test on the real machine first.**
+  - Candidate 2 (more reliable): WinRT `BluetoothDevice.ConnectionStatus` (`winrt-Windows.Devices.Bluetooth`, `winrt-Windows.Devices.Enumeration`).
+- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. Sammy's two EarFun entries are two different previously connected devices, not two nodes of one headset. The connected check is therefore essential, not a nice-to-have: the spike must show it separates the currently connected device from the stale ones.
+- **Charging state is not tracked.** Earbuds disconnect in the case, so charging cannot be observed. No charging UI, no "fully charged" or "charging ended" rules or events. The spike dumps all node properties once to confirm no reliable charging flag exists; only if one does would a separate change be proposed.
+- Pitfalls: HFP must be active (A2DP-only connections do not update the value, so show "Battery data may be outdated" when a connected device's value is stale for long); earbuds often report in 10% steps (smooth the time-left estimate); no admin rights needed.
+
+## Device selection
+
+- On opening the UI, list **all candidate devices** the backend finds (every known device, connected or not), grouped by MAC. The user selects which one is tracked. Live levels may be shown for untracked devices in the list, but only the tracked device gets tray display, reminders, history and visualization.
+- **MVP: exactly one tracked device.** Selecting another replaces the current one. The model is a set of tracked MACs so multi-device can be added later without migration; no multi-device UI or logic now (YAGNI).
+- The selection persists across restarts. If the tracked device is not found, show it as disconnected/not found; never silently untrack it.
+
+## Reminders
+
+- A **rule** = battery level threshold + a set of **actions**: signal tone, popup (modal dialog), toast (Windows notification). Each action is optional within a rule, at least one required. One handler per action kind in the UI layer; the set must be extensible. Several rules per tracked device; users can add, edit (level and actions) and remove them. Rule colour (green/amber/red) is derived from the level, not stored.
+- **Signal tone:** chosen per rule from the five tones shipped with the app (1–2 chimes, one nature sound such as a bird, one deep xylophone/marimba-like tone, one alarm; licences per the hard constraint above) or a user-uploaded audio file (copied into app data so it survives the original being moved). "No sound" is the absence of the tone action.
+- **Default rule on first run: signal tone at 15%.** The user can edit or delete it.
+- A rule fires once when the level crosses the threshold downward while connected, and re-arms when the level rises above it. No spam on every poll. Never fire from stale or disconnected values. No rules that fire on rising levels.
+- **Dialog buttons: "Remind again at N%" and "Got it".** "Remind again at N%" creates a one-time follow-up threshold below the current level (N is adjustable in the dialog). It is not a time-based snooze: at low levels the device would be empty within 30 minutes. There is no "Mute today". Default N and picker UI are open questions in the roadmap.
+- The dialog is modal but must not steal keyboard focus (show always-on-top without activation) so a stray Enter during a call or game cannot dismiss it.
+- Reminder logic (crossing, re-arm, follow-up thresholds) lives in `reminders.py`, pure and unit-tested with fake readings. Handlers (sound, dialog, toast) live in the UI layer.
+
+## UI decisions
+
+- **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). Only the colour/state variant (healthy, warning, critical, disconnected, no device) differs. Three-digit `100` needs smaller digits; decided in change 00.
+- **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The design's tile + number + bar is the large-size variant; at 16 px the icon may simplify to a bold number on a status colour (no border, no bar). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `EarFun Air Pro 4 — 10%`.
+- Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states. Sparkline and time-left are non-MVP and absent until history exists.
+- Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
+- Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
+- Notifications: `QSystemTrayIcon.showMessage` (Windows toast).
+- Settings storage: `QSettings` or a small JSON in `%APPDATA%`. History: stdlib `sqlite3`.
+- Not yet designed (change 00 must add): add/edit rule editor, empty/error states (no paired devices, Bluetooth off, tracked device not found, bad tone upload), tray right-click menu, keyboard focus styling, segmented control and tone upload states.
+
+## Priorities
+
+| Prio | Feature |
+|---|---|
+| MVP | cfgmgr32 backend, connected check, tray icon with number, tooltip |
+| MVP | Device list + select one tracked device (persisted); popup with its card; polling |
+| 2 | Reminder rules (level + actions), default 15% tone, remind-again; settings + autostart |
+| 3 | SQLite history, chart, per-device time-left estimate; connect/disconnect notifications |
+| later | Multi-device tracking; event-based updates (`CM_Register_Notification`); BLE backend (`bleak`, Battery Service 0x2A19) |
+
+## Tooling and conventions
+
+- Python with `uv`; lint/format `ruff`; tests `pytest`. Packaging: PyInstaller (`--onefile --noconsole`) or Nuitka.
+- Backend, service and reminder logic must be testable without Qt and without hardware (use `fake.py`).
+- Device names and MACs in tests, fixtures, docs and mocks are synthetic. Real MACs from Sammy's machine never go into the repo.
+- Hardware-dependent checks are manual steps for Sammy unless he runs them.

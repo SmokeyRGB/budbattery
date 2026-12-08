@@ -1,0 +1,94 @@
+# Roadmap
+
+Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be designed, implemented and verified on its own. Order follows dependencies. Scope source: [CLAUDE.md](CLAUDE.md). Visual source: [design/README.md](design/README.md).
+
+## Status
+
+- Nothing proposed or implemented yet. Next: `00-design-system-adoption` and `01-backend-spike` (can run in parallel).
+- All decisions below were confirmed by Sammy on 2026-12-08. The task breakdown itself is not yet approved.
+
+## Hazards
+
+- The "connected" property `{83DA6326-...} 15` is undocumented. The connected/stale logic depends on the spike (01); WinRT is the fallback.
+- Previously connected devices keep stale battery values. If the connected check is unreliable, the list shows wrong levels for disconnected devices (01 proves this).
+- HFP not active (A2DP only) means no battery updates. The UI must show it, not hide it.
+- Tray icon legibility: Windows shows 16 px icons at 100% scaling; the mock's 32 px tile design will not read at that size. Decided in 00 with real renders.
+- Sammy's machine is Windows 10: no Mica/acrylic/Win11 DWM features anywhere.
+- QML transparent frameless popup on Windows 10 is unproven; spike in 00, fallback is Qt Widgets.
+- Hardware-dependent checks (01, 04) can only be verified on Sammy's machine; tasks must say so.
+- Real MACs/names from Sammy's machine must not be committed.
+- Every shipped asset needs a recorded open licence (`assets/LICENSES.md`).
+
+## Decisions so far
+
+- MVP tracks exactly one device; model stores a set of tracked MACs so multi-device is an addition.
+- Rule = level + set of actions (tone, modal dialog, toast), at least one. Fires once on a downward crossing while connected; re-arms when level rises above it. No rules on rising levels.
+- Default rule on first run: tone at 15%.
+- Tones: five shipped (licence per assets rule) or a user-uploaded file copied into app data.
+- Dialog buttons: "Remind again at N%" (one-time lower threshold, not a timer) and "Got it". No "Snooze 30 min", no "Mute today". Dialog is modal but shown without taking keyboard focus.
+- Charging state is not tracked (earbuds disconnect in the case). No "fully charged" or "charging ended" rules/events. Revisit only if the spike finds a reliable flag.
+- Time-left estimate is non-MVP, planned from per-device discharge data. MVP card and dialog render without it.
+- Windows 10 and 11 compatible; function first, design second.
+- UI toolkit: QML for popup, windows and dialog; Widgets only for the tray. Validated by a spike in 00.
+- `./design` is the visual source of truth, adapted to these decisions (see design/README.md).
+- Percent format `84%` everywhere.
+- All assets must allow private and commercial use (CC0, OFL, Apache 2.0, MIT; CC-BY with attribution). Five shipped tones.
+- Changes 01 and 02 stay separate.
+
+## Phase 0: Foundation
+
+| # | Change | Scope | Done when |
+|---|---|---|---|
+| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, tray menu, focus styling, segmented control states). Update `design/` accordingly. | Sammy approves the spike result, tray icon renders and the added screens. |
+| 01 | `backend-spike` | `pyproject.toml` (uv, ruff, pytest) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | Sammy runs it; output matches his PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
+| 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property or `winrt_status.py`, per 01). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
+
+## Phase 1: MVP (single tracked device)
+
+| # | Change | Scope | Depends on |
+|---|---|---|---|
+| 03 | `device-service` | `service.py`: polling, latest state per device, Qt signals, staleness hint. | 02 |
+| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit). Fake backend first, then real. | 03, 00 |
+| 05 | `device-selection` | Popup lists all candidate devices and lets the user pick one to track; persisted in `config.py`; missing tracked device shown as not found. Tray follows the tracked device. | 04 |
+| 06 | `popup-card` | Frameless QML popup near the taskbar: tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, device list. No sparkline, no time-left. | 05, 00 |
+
+## Phase 2: Reminders and settings
+
+| # | Change | Scope | Depends on |
+|---|---|---|---|
+| 07 | `reminder-rules-engine` | `reminders.py`, pure: rule = level + actions; downward crossing while connected, re-arm on rise, never on stale/disconnected values; one-time follow-up threshold for "Remind again at N%"; default 15% tone rule. Heavily unit-tested. | 03 |
+| 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00 |
+| 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 05 |
+| 10 | `settings-and-autostart` | Poll interval, appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
+| 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on Sammy's Windows 10 machine. | 10 |
+
+## Phase 3: History and insight (non-MVP)
+
+| # | Change | Scope | Depends on |
+|---|---|---|---|
+| 12 | `history-storage` | `storage.py`: SQLite readings per device, retention. | 03 |
+| 13 | `history-chart` | Detail window: chart, sparkline on the card, device rename, recent activity (connect/disconnect only). | 12, 06 |
+| 14 | `time-left-estimate` | Per-device estimate from that device's own discharge data (linear fit over recent discharge, smoothing for 10% steps), shown only with enough points; feeds card, detail and dialog. | 12 |
+| 15 | `connection-notifications` | Toast on connect/disconnect of the tracked device. | 08 |
+
+## Later (not scheduled)
+
+- `multi-device-tracking`: several tracked devices, tray choice, per-device rules.
+- `event-based-updates`: `CM_Register_Notification` instead of polling.
+- `ble-backend`: `bleak`, Battery Service 0x2A19, for devices without HFP.
+- `charging-state`: only if the spike finds a reliable flag.
+
+## Resolved on 2026-12-08
+
+- "Remind again at N%": default N approved as roughly half the current level, never below 1%, hidden if a lower rule already exists. Exact picker UI is part of change 00 / 08.
+- Licences: OFL and Apache 2.0 are fine for fonts and icons; goal is private and commercial use. Same rule for tones. See CLAUDE.md hard constraints.
+- Tones: five ship with the app: 1–2 chimes, one nature (bird), one deep xylophone/marimba-like, one alarm. Sourcing and licence recording happen in change 08.
+- The two EarFun entries are two different previously connected devices. The device list is all known devices, most disconnected; the connected check is essential.
+- Tray icon: the number is painted at runtime, no per-percent assets (see CLAUDE.md).
+
+## Open questions
+
+1. How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.
+2. Which tone is the default for the 15% rule? Suggestion: the first chime.
+3. Does the connected property work, and does it reliably separate the connected device from stale ones? Answered by change 01.
+4. Which exact fonts/icons ship (three font families or fewer)? Decided in change 00 once licences are recorded.

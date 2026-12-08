@@ -1,0 +1,393 @@
+<!DOCTYPE html><!-- ADAPTED 2026-12-08 to project decisions. Read design/README.md before using this mock: preview-only controls are not UI; charging, snooze/mute and Win11-only effects were removed; time-left/sparkline/history are non-MVP; tray icon sizes are decided in roadmap change 00. -->
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>budbattery — Tray Popup</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#233662',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DCE2F9',
+        'light-on-primary-container': '#151B2C',
+        'light-secondary': '#585E72',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EBEDF7',
+        'light-on-secondary-container': '#2A3042',
+        'light-background': '#F7F6F3',
+        'light-on-background': '#181C22',
+        'light-surface': '#F7F6F3',
+        'light-surface-dim': '#E6E5E0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F0EC',
+        'light-surface-container': '#EAE9E4',
+        'light-surface-container-high': '#E2E1DC',
+        'light-surface-container-highest': '#D9D8D2',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#E1E2EC',
+        'light-on-surface-variant': '#4F535C',
+        'light-outline': '#74777F',
+        'light-outline-variant': '#D4D5DC',
+        'light-healthy': '#146C43',
+        'light-on-healthy': '#FFFFFF',
+        'light-healthy-container': '#D3F4E2',
+        'light-on-healthy-container': '#06371F',
+        'light-warning': '#9A4800',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FCE6D2',
+        'light-on-warning-container': '#461E00',
+        'light-critical': '#B42318',
+        'light-on-critical': '#FFFFFF',
+        'light-critical-container': '#FEE4E2',
+        'light-on-critical-container': '#550D08',
+        'light-disconnected': '#5B616E',
+        'light-on-disconnected': '#FFFFFF',
+        'light-disconnected-container': '#E8EAEE',
+        'light-on-disconnected-container': '#2B2F36',
+        'light-error': '#B42318',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#B3C5FA',
+        'dark-on-primary': '#1C2F5A',
+        'dark-primary-container': '#334572',
+        'dark-on-primary-container': '#DAE2FF',
+        'dark-secondary': '#C0C6DD',
+        'dark-on-secondary': '#2A3042',
+        'dark-secondary-container': '#2D3240',
+        'dark-on-secondary-container': '#DCE2F9',
+        'dark-background': '#101318',
+        'dark-on-background': '#E6E8EE',
+        'dark-surface': '#14171D',
+        'dark-surface-dim': '#0E1015',
+        'dark-surface-bright': '#2A2E37',
+        'dark-surface-container-lowest': '#0C0E13',
+        'dark-surface-container-low': '#191D24',
+        'dark-surface-container': '#1E222B',
+        'dark-surface-container-high': '#262B35',
+        'dark-surface-container-highest': '#303642',
+        'dark-on-surface': '#E6E8EE',
+        'dark-surface-variant': '#2E333E',
+        'dark-on-surface-variant': '#AEB4C0',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#2F3440',
+        'dark-healthy': '#5FD397',
+        'dark-on-healthy': '#05331C',
+        'dark-healthy-container': '#0F4D2F',
+        'dark-on-healthy-container': '#C7F6DC',
+        'dark-warning': '#F5A65B',
+        'dark-on-warning': '#421D00',
+        'dark-warning-container': '#5C2B00',
+        'dark-on-warning-container': '#FCE6D2',
+        'dark-critical': '#F9897E',
+        'dark-on-critical': '#540B06',
+        'dark-critical-container': '#7A1610',
+        'dark-on-critical-container': '#FEE4E2',
+        'dark-disconnected': '#9AA0AC',
+        'dark-on-disconnected': '#1D2026',
+        'dark-disconnected-container': '#2A2E37',
+        'dark-on-disconnected-container': '#D4D7DF',
+        'dark-error': '#F9897E',
+        'dark-on-error': '#540B06',
+      },
+      borderRadius: {
+        'bar': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['44px', { lineHeight: '48px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-hero-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0em', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.005em', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.005em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'popup-enter': '180ms',
+        'bar-ease': '280ms',
+        'dialog-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'popup-enter': '0ms',
+        'bar-ease': '0ms',
+        'dialog-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'popup-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'bar-ease': 'cubic-bezier(0.2, 0, 0, 1)',
+        'dialog-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface-dim dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Interactive Preview Controls (State & Theme Switcher) -->
+    <header class="w-full px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Popup state</span>
+        <div class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+          <button type="button" data-state-btn="live" class="px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change">Live (84%)</button>
+          <button type="button" data-state-btn="stale" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high font-label text-label-lg transition-colors duration-state-change">Stale data</button>
+          <button type="button" data-state-btn="disconnected" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high font-label text-label-lg transition-colors duration-state-change">Disconnected</button>
+        </div>
+      </div>
+
+      <button type="button" id="theme-toggle" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">contrast</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg" id="theme-label">Dark mode</span>
+      </button>
+    </header>
+
+    <!-- Windows 11 Desktop Area with Anchored Tray Flyout -->
+    <main class="flex-1 flex flex-col items-end justify-end px-gutter-xl pb-gutter-lg">
+      <!-- Flyout Container (380px) -->
+      <section aria-label="budbattery tray flyout" class="w-full max-w-[380px] rounded-md bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <!-- Flyout Header -->
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">bluetooth_connected</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">budbattery</span>
+          </div>
+          <div class="flex items-center gap-gutter-xs">
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Refresh battery" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+            </button>
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Open settings" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tracked Device Hero Card (Live State) -->
+        <article id="panel-live" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-light-healthy-container text-light-on-healthy-container dark:bg-dark-healthy-container dark:text-dark-on-healthy-container shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">headphones</span>
+              </span>
+              <div class="min-w-0">
+                <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h1>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Updated 20 s ago</p>
+              </div>
+            </div>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-healthy dark:text-dark-healthy shrink-0">84%</span>
+          </header>
+
+          <!-- Battery Bar -->
+          <div data-component-id="battery-bar-healthy" data-component-type="battery-bar" data-component-variant="healthy" role="progressbar" aria-valuenow="84" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 84%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+            <div class="h-full w-[84%] rounded-bar bg-light-healthy dark:bg-dark-healthy transition-[width] duration-bar-ease ease-bar-ease"></div>
+          </div>
+
+          <!-- Sparkline + Time-Left Row -->
+          <div class="flex items-center justify-between gap-gutter-md pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+              <svg width="88" height="22" viewBox="0 0 88 22" aria-label="6 hour battery trend">
+                <polyline fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-light-healthy dark:text-dark-healthy" points="2,4 18,6 34,8 50,11 66,14 86,17"></polyline>
+              </svg>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">~6 h 40 m left</span>
+            </div>
+            <button type="button" class="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline">
+              <span data-design-text-token="label-lg">History</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- Tracked Device Hero Card (Stale Data State) -->
+        <article id="panel-stale" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hidden rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-light-warning-container text-light-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">headphones</span>
+              </span>
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h2>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Last polled 14 m ago</p>
+              </div>
+            </div>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">68%</span>
+          </header>
+
+          <div role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 68% (stale)" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+            <div class="h-full w-[68%] rounded-bar bg-light-disconnected dark:bg-dark-disconnected opacity-75"></div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-high">
+            <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">schedule</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Battery data may be outdated</span>
+          </div>
+        </article>
+
+        <!-- Tracked Device Hero Card (Disconnected State) -->
+        <article id="panel-disconnected" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="hidden rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm bg-light-disconnected-container text-light-on-disconnected-container dark:bg-dark-disconnected-container dark:text-dark-on-disconnected-container shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bluetooth_disabled</span>
+              </span>
+              <div class="min-w-0">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disconnected, last seen 3 h ago: 90 %</p>
+              </div>
+            </div>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-disconnected dark:text-dark-disconnected shrink-0">90%</span>
+          </header>
+
+          <div data-component-id="battery-bar-disconnected" data-component-type="battery-bar" data-component-variant="disconnected" role="progressbar" aria-valuenow="90" aria-valuemin="0" aria-valuemax="100" aria-label="Last seen battery level 90%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+            <div class="h-full w-[90%] rounded-bar bg-light-disconnected dark:bg-dark-disconnected opacity-50"></div>
+          </div>
+        </article>
+
+        <!-- Device List ("Track this device" selector) -->
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between px-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Track this device</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">3 paired</span>
+          </div>
+
+          <!-- COMPONENT: list-row-tracked -->
+          <button data-component-id="list-row-tracked" data-component-type="list-row" data-component-variant="tracked" type="button" aria-pressed="true" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-primary-container/50 dark:bg-dark-primary-container/40 border border-light-primary dark:border-dark-primary text-left transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">headphones</span>
+              <div class="min-w-0">
+                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</div>
+                <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Tracked in tray</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-healthy dark:text-dark-healthy">84%</span>
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">radio_button_checked</span>
+            </div>
+          </button>
+
+          <!-- COMPONENT: list-row-default -->
+          <button data-component-id="list-row-default" data-component-type="list-row" data-component-variant="default" type="button" aria-pressed="false" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">earbuds</span>
+              <div class="min-w-0">
+                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">AirPods Pro 2</div>
+                <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disconnected · 3 h ago</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-disconnected dark:text-dark-disconnected">90%</span>
+              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline" aria-hidden="true">radio_button_unchecked</span>
+            </div>
+          </button>
+
+          <button data-component-id="list-row-default" data-component-type="list-row" data-component-variant="default" type="button" aria-pressed="false" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">headset_mic</span>
+              <div class="min-w-0">
+                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Bose QC Ultra</div>
+                <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Connected</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-healthy dark:text-dark-healthy">61%</span>
+              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline" aria-hidden="true">radio_button_unchecked</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Quiet Footer -->
+        <footer class="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Polling every 60 s</span>
+          <button type="button" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span data-design-text-token="label-sm">Quit budbattery</span>
+          </button>
+        </footer>
+      </section>
+    </main>
+
+    <!-- Subtle Windows 11 Taskbar Anchor Strip -->
+    <footer class="w-full h-12 bg-light-surface-container-lowest/90 dark:bg-dark-surface-container-lowest/90 border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl flex items-center justify-end gap-gutter-lg">
+      <div class="flex items-center gap-gutter-md">
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">wifi</span>
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">volume_up</span>
+        <!-- Active budbattery tray icon -->
+        <div class="p-gutter-xs rounded-sm bg-light-primary-container dark:bg-dark-primary-container">
+          <svg width="24" height="24" viewBox="0 0 32 32" aria-label="budbattery tray icon 84%">
+            <rect x="1" y="1" width="30" height="30" rx="6" fill="#FFFFFF" fill-opacity="0.85" stroke="#D4D5DC" stroke-width="1"></rect>
+            <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#181C22">84</text>
+            <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#E2E1DC"></rect>
+            <rect x="5" y="24" width="18.5" height="3" rx="1.5" fill="#146C43"></rect>
+          </svg>
+        </div>
+      </div>
+      <div class="flex flex-col items-end">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-on-surface dark:text-dark-on-surface">9:41 AM</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">12/8/2026</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const stateButtons = document.querySelectorAll('[data-state-btn]');
+    const panels = {
+      live: document.getElementById('panel-live'),
+      stale: document.getElementById('panel-stale'),
+      disconnected: document.getElementById('panel-disconnected'),
+    };
+    stateButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-state-btn');
+        Object.keys(panels).forEach((key) => {
+          panels[key].classList.toggle('hidden', key !== target);
+        });
+        stateButtons.forEach((b) => {
+          const active = b.getAttribute('data-state-btn') === target;
+          b.className = active
+            ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg transition-colors duration-state-change'
+            : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high font-label text-label-lg transition-colors duration-state-change';
+        });
+      });
+    });
+
+    const themeBtn = document.getElementById('theme-toggle');
+    const themeLabel = document.getElementById('theme-label');
+    themeBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      themeLabel.textContent = isDark ? 'Light mode' : 'Dark mode';
+    });
+  </script>
+
+
+</body></html>
