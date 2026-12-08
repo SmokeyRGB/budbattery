@@ -7,7 +7,7 @@ A small Windows tray app that shows the battery level of your Bluetooth headphon
 ## What it will do
 
 - **Tray icon with the battery level.** The icon shows the level of your tracked device as a number (for example `84`), coloured by state: healthy, low, critical or disconnected.
-- **Small popup.** Click the tray icon to see the tracked device's battery, how recently it was updated, and a list of all known Bluetooth devices. Pick the one to track.
+- **Small popup.** Click the tray icon to see the tracked device's battery, how recently it was updated, and a list of all known Bluetooth devices, connected ones first. Pick the one to track. If nothing is connected or tracked yet, the popup tells you what to do.
 - **Honest about stale data.** Windows keeps the last battery value of devices that have disconnected. budbattery shows live values only for connected devices, and marks the rest as "Disconnected · Last seen 3 h ago".
 - **Reminders you set yourself.** Choose battery levels and what happens at each: a signal tone (pick one of five built-in tones or your own file), a modal dialog, or a Windows notification. By default you get a tone at 15%.
 - **Later:** battery history and charts, an estimate of the time left per device, tracking several devices at once.

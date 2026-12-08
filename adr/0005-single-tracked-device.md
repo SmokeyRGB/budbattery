@@ -11,5 +11,7 @@ The UI lists all candidate devices and lets the user choose which to track. Mult
 - The model stores a set of tracked MACs so multi-device is an addition, not a migration. No multi-device UI or logic now (YAGNI).
 - The selection persists. A tracked device that is not found shows as disconnected/not found and is never silently untracked.
 
+See also [0016](0016-tracked-set-and-device-list-states.md): it adds to this ADR and replaces nothing in it.
+
 ## Consequences
 - `multi-device-tracking` is a roadmap item under "Later".
