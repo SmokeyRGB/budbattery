@@ -10,17 +10,28 @@ Adds to [0005](0005-single-tracked-device.md); replaces nothing in it.
 ## Decision
 - An empty tracked set means nothing is tracked. There is no auto-pick of a device. Disconnecting never untracks.
 - Disconnected devices can be selected. The card then opens in S6.
-- The popup has states S1–S7, each with a self-explanatory message. Wording:
-  - S1: TBD, to be supplied by Sammy.
-  - S2: TBD, fixed wording to be supplied by Sammy.
-  - S3: TBD, fixed wording to be supplied by Sammy. When nothing is connected, S3 adds: "Connect a device to see its live level".
-  - S4–S7: TBD, to be supplied by Sammy. S6 is the card of a selected disconnected device.
+- The popup has states S1–S8, each with a self-explanatory message. Wording (English source text; `{x}` marks a placeholder, percent is always rendered as `84%`):
+
+  | State | Situation | Headline | Hint / detail | Tray tooltip |
+  |---|---|---|---|---|
+  | S1 | Tracked, connected, live level | `{name}` · `{percent}` | "Updated {time} ago" | `{name} — {percent}` |
+  | S2 | Tracked, connected, no level reported yet | "No battery level yet" | "Your device is connected but hasn't reported its battery. Some devices only do this while hands-free calling is active." | `{name} — no level yet` |
+  | S3 | Nothing tracked | "No device tracked" | "Pick a device from the list to see its battery here." When nothing is connected, add: "Connect a device to see its live level" | "budbattery — no device tracked" |
+  | S4 | Tracked, connected, value stale | `{name}` · `{percent}` | "Battery data may be outdated" | `{name} — {percent}` |
+  | S5 | No known Bluetooth devices | "No Bluetooth devices found" | "Pair a headset or earbuds in Windows Bluetooth settings, then it will appear here." | n/a (popup only) |
+  | S6 | Tracked, disconnected | `{name}` · "Not connected" | "Last seen {time} ago: {percent}" | `{name} — not connected` |
+  | S7 | Tracked device not found | "{name} not found" | "Windows no longer lists this device. It stays tracked until you pick another one." | `{name} — not found` |
+  | S8 | Bluetooth is off | "Bluetooth is off" | "Turn on Bluetooth in Windows to see your device's battery." | "budbattery — Bluetooth is off" |
+
+  List labels: "Connected", "Not connected", "Track this device", "Last seen {time}: {percent}". Each text says what is wrong and what to do, without jargon such as HFP.
+- Localisation: all user-visible strings go through Qt's translation system, not a custom string library. QML uses `qsTr()`, Python and Widgets use `self.tr()` (`QT_TR_NOOP` for strings defined outside a context). Strings are extracted with `pyside6-lupdate` into `.ts` files, compiled with `pyside6-lrelease`, loaded via `QTranslator`; English source text is the fallback. Placeholders use `%1` and plurals use `%n`, never concatenation. Relative times ("20 s", "2 d") go through one formatter. Only English ships now; translations can be added later without code changes.
 - Device list is split into "Connected" and "Not connected" subgroups.
   - Disconnected rows use the muted slate tokens, a hollow dashed bar instead of a fill, and "Last seen 2 d: 60%".
   - The row border stays plain so it is not mistaken for a focus ring.
   - "Not connected" is collapsed when at least one device is connected, and expanded when none is.
 
 ## Consequences
-- Change 03 publishes S1–S7 and owns the persisted tracked MAC set in `config.py`.
-- Change 00 designs the S1–S7 states, the collapsible subgroups and the disconnected row style. 04 renders S1–S3 and S6–S7 in the tray icon and tooltip; 05 renders S1–S7 in the popup.
-- The exact S1–S7 wording must be filled in here before change 00 or 05 is proposed.
+- Change 03 publishes S1–S8 and owns the persisted tracked MAC set in `config.py`.
+- Change 00 designs the S1–S8 states, the collapsible subgroups and the disconnected row style. 04 renders S1–S3 and S6–S8 in the tray icon and tooltip; 05 renders S1–S8 in the popup.
+- Change 00 may refine the wording; any change is recorded here.
+- No user-visible literal string outside `tr`/`qsTr`.
