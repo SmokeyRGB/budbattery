@@ -1,15 +1,15 @@
 # Architecture Decision Records
 
-Decisions made with Sammy on 2026-12-08 (planning session). Format: Status, Context, Decision, Consequences. A new decision that changes an old one gets a new ADR; the old one is marked `Superseded by NNNN`.
+Decisions made with the owner on 2026-12-08 (planning session). Format: Status, Context, Decision, Consequences. A new decision that changes an old one gets a new ADR; the old one is marked `Superseded by NNNN`.
 
-Statuses: **Accepted** (confirmed by Sammy), **Proposed** (agreed direction, must be validated by a named change before it is final).
+Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction, must be validated by a named change before it is final).
 
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Partially superseded by 0015 |
 | [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted |
 | [0003](0003-cfgmgr32-backend.md) | Read battery via ctypes + cfgmgr32, not PowerShell | Accepted |
-| [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted (method Proposed) |
+| [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted; method partially superseded by 0017 |
 | [0005](0005-single-tracked-device.md) | MVP tracks exactly one device | Accepted |
 | [0006](0006-reminder-rules.md) | Reminder rules: level + set of actions, fire once per downward crossing | Accepted |
 | [0007](0007-remind-again-and-modal-dialog.md) | "Remind again at N%" and a non-focus-stealing modal dialog | Accepted |
@@ -22,3 +22,4 @@ Statuses: **Accepted** (confirmed by Sammy), **Proposed** (agreed direction, mus
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
 | [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
 | [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted |
+| [0017](0017-connected-check-method.md) | Connected check reads node property `{83DA…} 15`; WinRT is a cross-check; battery-node rule Proposed | Accepted (battery-node rule Proposed) |

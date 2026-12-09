@@ -4,19 +4,20 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 ## Status
 
-- Nothing proposed or implemented yet. Next: `01-backend-spike`; `00` design and licence work in parallel, its Qt spike after 01's pyproject is on main.
-- All decisions below were confirmed by Sammy on 2026-12-08. The task breakdown itself is not yet approved.
+- `01-backend-spike`: implemented on branch `feat/01-backend-spike`, findings approved by the owner on 2026-12-09, not yet committed, reviewed or merged. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Next: finish 01 (checks, `/code-review high`, PR, archive); `00` design and licence work in parallel, its Qt spike after 01's pyproject is on main.
+- All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
 
-- The "connected" property `{83DA6326-...} 15` is undocumented. The connected/stale logic depends on the spike (01); WinRT is the fallback.
-- Previously connected devices keep stale battery values. If the connected check is unreliable, the list shows wrong levels for disconnected devices (01 proves this).
-- HFP not active (A2DP only) means no battery updates. The UI must show it, not hide it.
+- The "connected" property `{83DA6326-...} 15` is undocumented. Verified on Windows 10 only (one machine, one connected device); **Windows 11 is unverified**. WinRT is the fallback.
+- Previously connected devices keep stale battery values, and Windows Settings shows them too. The connected check (0017) is what keeps them from being shown as live.
+- One MAC can have several nodes with conflicting battery values (renamed or re-paired devices, BLE leftovers). No documented transport preference; the node rule in ADR 0017 is Proposed and must be validated in 02 on more devices (log all candidates).
+- Stale values on connected devices: the "A2DP-only does not update" claim was not confirmed (value updated during game audio). The UI still shows "Battery data may be outdated" for values unchanged for long.
 - Tray icon legibility: Windows shows 16 px icons at 100% scaling; the mock's 32 px tile design will not read at that size. Decided in 00 with real renders.
-- Sammy's machine is Windows 10: no Mica/acrylic/Win11 DWM features anywhere.
+- The owner's machine is Windows 10: no Mica/acrylic/Win11 DWM features anywhere.
 - QML transparent frameless popup on Windows 10 is unproven; spike in 00, fallback is Qt Widgets.
-- Hardware-dependent checks (01, 04) can only be verified on Sammy's machine; tasks must say so.
-- Real MACs/names from Sammy's machine must not be committed.
+- Hardware-dependent checks (01, 04) can only be verified on the owner's machine; tasks must say so.
+- Real MACs/names from the owner's machine must not be committed.
 - Every shipped asset needs a recorded open licence (`assets/LICENSES.md`).
 - 00's Qt spike is blocked until 01's `pyproject.toml` is on main.
 
@@ -49,9 +50,9 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 | # | Change | Scope | Done when |
 |---|---|---|---|
-| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (adds PySide6 to 01's `pyproject.toml`) (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling, segmented control states). Update `design/` accordingly. | Sammy approves the spike result, tray icon renders and the added screens. |
-| 01 | `backend-spike` | Creates `pyproject.toml` (uv, ruff, pytest; 00 depends on it) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | Sammy runs it; output matches his PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
-| 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property or `winrt_status.py`, per 01). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
+| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (adds PySide6 to 01's `pyproject.toml`) (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling, segmented control states). Update `design/` accordingly. | The owner approves the spike result, tray icon renders and the added screens. |
+| 01 | `backend-spike` | Creates `pyproject.toml` (uv, ruff, pytest; 00 depends on it) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | The owner runs it; output matches the owner's PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
+| 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property `{83DA…} 15`, ADR 0017; `winrt_status.py` only if the cross-check proves useful) and the battery-node rule (log all candidates). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
 
 ## Phase 1: MVP (single tracked device)
 
@@ -70,7 +71,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00 |
 | 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06 |
 | 10 | `settings-and-autostart` | Poll interval, appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
-| 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on Sammy's Windows 10 machine. | 10 |
+| 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on the owner's Windows 10 machine. | 10 |
 
 ## Phase 3: History and insight (non-MVP)
 
@@ -93,12 +94,12 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - "Remind again at N%": default N approved as roughly half the current level, never below 1%, hidden if a lower rule already exists. Exact picker UI is part of change 00 / 08.
 - Licences: OFL and Apache 2.0 are fine for fonts and icons; goal is private and commercial use. Same rule for tones. See CLAUDE.md hard constraints.
 - Tones: five ship with the app: 1–2 chimes, one nature (bird), one deep xylophone/marimba-like, one alarm. Sourcing and licence recording happen in change 08.
-- The two EarFun entries are two different previously connected devices. The device list is all known devices, most disconnected; the connected check is essential.
+- The two headset entries are one physical device that was renamed (confirmed in change 01, 2026-12-09): one MAC, several nodes. The device list is all known devices, most disconnected; the connected check is essential.
 - Tray icon: the number is painted at runtime, no per-percent assets (see CLAUDE.md).
 
 ## Open questions
 
 1. How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.
 2. Which tone is the default for the 15% rule? Suggestion: the first chime.
-3. Does the connected property work, and does it reliably separate the connected device from stale ones? Answered by change 01.
+3. ~~Does the connected property work?~~ Answered by change 01 on Windows 10: yes (ADR 0017). Still open: Windows 11, other headsets, and the battery-node rule (change 02).
 4. Which exact fonts/icons ship (three font families or fewer)? Decided in change 00 once licences are recorded.

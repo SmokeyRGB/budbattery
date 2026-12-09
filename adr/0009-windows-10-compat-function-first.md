@@ -3,7 +3,7 @@
 Status: Accepted (2026-12-08)
 
 ## Context
-Sammy's machine is Windows 10 (build 19045). The design mocks assumed Windows 11 effects (Mica, acrylic, backdrop blur).
+The owner's machine is Windows 10 (build 19045). The design mocks assumed Windows 11 effects (Mica, acrylic, backdrop blur).
 
 ## Decision
 - Windows 10 and 11 must both work. No Mica, acrylic, DWM system backdrop, Win11 DWM corners or Segoe UI Variable. Surfaces are solid or ~95% opaque; rounded corners and shadows are drawn by the app.

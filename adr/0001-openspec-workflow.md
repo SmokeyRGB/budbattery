@@ -3,7 +3,7 @@
 Status: Partially superseded by 0015
 
 ## Context
-The app has many separable features. Sammy wants each tackled individually with the OpenSpec library (`/opsx:*` commands), and planning approved before code.
+The app has many separable features. The owner wants each tackled individually with the OpenSpec library (`/opsx:*` commands), and planning approved before code.
 
 ## Decision
 - Every feature is one OpenSpec change (`/opsx:explore` → `propose` → `apply` → `archive`), listed in `ROADMAP.md` with scope, dependencies and done-criteria.
@@ -13,4 +13,4 @@ The app has many separable features. Sammy wants each tackled individually with 
 
 ## Consequences
 - `ROADMAP.md` is a living plan: keep Status, Hazards and Decisions current.
-- Tasks must mark hardware-dependent checks as manual steps for Sammy.
+- Tasks must mark hardware-dependent checks as manual steps for the owner.

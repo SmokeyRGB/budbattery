@@ -3,7 +3,7 @@
 Status: Accepted (2026-12-08)
 
 ## Context
-Sammy wants self-set levels with different reminder kinds, e.g. "40%: signal tone", "15%: popup".
+The owner wants self-set levels with different reminder kinds, e.g. "40%: signal tone", "15%: popup".
 
 ## Decision
 - A rule = battery level + a set of actions (signal tone, modal dialog, toast), at least one. Several rules per tracked device; add, edit (level, actions) and remove. Rule colour (green/amber/red) is derived from the level.

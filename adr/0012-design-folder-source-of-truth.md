@@ -3,7 +3,7 @@
 Status: Accepted (2026-12-08)
 
 ## Context
-Sammy added HTML mocks and a token document. They contradict some decisions (charging, snooze/mute, Windows 11 effects, 32 px tray icon, theme toggles, `84 %` vs `84%`). A later session could restore removed elements.
+The owner added HTML mocks and a token document. They contradict some decisions (charging, snooze/mute, Windows 11 effects, 32 px tray icon, theme toggles, `84 %` vs `84%`). A later session could restore removed elements.
 
 ## Decision
 - `design/` is the visual reference; product decisions in `CLAUDE.md`, `ROADMAP.md` and these ADRs win over it.

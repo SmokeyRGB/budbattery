@@ -3,7 +3,7 @@
 Status: Accepted (2026-12-08)
 
 ## Context
-Sammy wants private and commercial use possible. He confirmed OFL and Apache are fine for fonts and icons, and the same for tones.
+The owner wants private and commercial use possible. They confirmed OFL and Apache are fine for fonts and icons, and the same for tones.
 
 ## Decision
 - Accepted licences: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution recorded and shown in the app (this CC-BY rule is the assistant's reading, not explicitly confirmed). Rejected: NonCommercial, NoDerivatives, share-alike/GPL, custom personal-use terms. Prefer CC0 where there is a choice.

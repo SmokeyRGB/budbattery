@@ -4,9 +4,9 @@ Tray icon + small popup that shows the battery level of connected Bluetooth head
 
 ## Hard constraints
 
-- **Windows 10 and 11 must both work.** Sammy's machine is Windows 10 (build 19045). No Win11-only features: no Mica/acrylic/DWM system backdrop, no Win11 DWM rounded corners, no Segoe UI Variable. Surfaces are solid or ~95 % opaque; we draw our own rounded corners and shadows.
+- **Windows 10 and 11 must both work.** The owner's machine is Windows 10 (build 19045). No Win11-only features: no Mica/acrylic/DWM system backdrop, no Win11 DWM rounded corners, no Segoe UI Variable. Surfaces are solid or ~95 % opaque; we draw our own rounded corners and shadows.
 - **Function first, design second.** Where a design detail endangers legibility or function (notably tray icons), function wins. Within that, the UI should look as modern as possible.
-- **Every shipped asset (fonts, icons, tones) must allow private and commercial use.** Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with the attribution recorded and shown in the app. Not accepted: NonCommercial, NoDerivatives, share-alike/GPL, custom "free for personal use" terms. Prefer CC0 where choice exists. Record source URL, author and licence of each asset in `assets/LICENSES.md` before adding it. (Sammy confirmed OFL and Apache are fine; the CC-BY rule is my reading of "private and commercial use" and was not explicitly confirmed.)
+- **Every shipped asset (fonts, icons, tones) must allow private and commercial use.** Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with the attribution recorded and shown in the app. Not accepted: NonCommercial, NoDerivatives, share-alike/GPL, custom "free for personal use" terms. Prefer CC0 where choice exists. Record source URL, author and licence of each asset in `assets/LICENSES.md` before adding it. (the owner confirmed OFL and Apache are fine; the CC-BY rule is my reading of "private and commercial use" and was not explicitly confirmed.)
 - Percent format is `84%` (no space) everywhere, including prose, tooltips and tests.
 
 ## Workflow (OpenSpec)
@@ -14,7 +14,7 @@ Tray icon + small popup that shows the battery level of connected Bluetooth head
 - Planning and implementation go through OpenSpec: `/opsx:explore` → `/opsx:propose` → `/opsx:apply` → `/opsx:archive`. Specs live in `openspec/`.
 - The feature breakdown, one OpenSpec change per item, is in [ROADMAP.md](ROADMAP.md). Keep its Status section current.
 - Architecture decisions are recorded in [adr/](adr/README.md). A changed decision gets a new ADR (mark the old one superseded) and must also update this file, ROADMAP.md and design/README.md.
-- One change per roadmap item. Do not start code before the change's proposal, design and tasks are approved by Sammy. Out-of-scope findings become their own change.
+- One change per roadmap item. Do not start code before the change's proposal, design and tasks are approved by the owner. Out-of-scope findings become their own change.
 - Start with 01 (backend spike). 00 can start in parallel with design and licence work; its Qt spike and `tokens.py` wait for 01's `pyproject.toml`. Do not scaffold app UI before 00 is approved.
 
 ## Visual source of truth: `./design/`
@@ -71,11 +71,11 @@ tests/
 - Battery value: device property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`.
 - Read it via `ctypes` + `cfgmgr32.dll` (`CM_Get_Device_ID_List`, `CM_Locate_DevNode`, `CM_Get_DevNode_PropertyW`). Never shell out to PowerShell (about 1 s per call, flashes a console window). `wmi` is only a fallback.
 - Windows keeps the last battery value after disconnect, so a separate "connected" check is required. Only show a live value when connected; otherwise "Disconnected · Last seen 3 h ago: 90%".
-  - Candidate 1: property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the Bluetooth device node. **Undocumented, unverified. Test on the real machine first.**
-  - Candidate 2 (more reliable): WinRT `BluetoothDevice.ConnectionStatus` (`winrt-Windows.Devices.Bluetooth`, `winrt-Windows.Devices.Enumeration`).
-- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. Sammy's two EarFun entries are two different previously connected devices, not two nodes of one headset. The connected check is therefore essential, not a nice-to-have: the spike must show it separates the currently connected device from the stale ones.
-- **Charging state is not tracked.** Earbuds disconnect in the case, so charging cannot be observed. No charging UI, no "fully charged" or "charging ended" rules or events. The spike dumps all node properties once to confirm no reliable charging flag exists; only if one does would a separate change be proposed.
-- Pitfalls: HFP must be active (A2DP-only connections do not update the value, so show "Battery data may be outdated" when a connected device's value is stale for long); earbuds often report in 10% steps (smooth the time-left estimate); no admin rights needed.
+  - Method (ADR 0017, verified on Windows 10 in change 01): property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the Bluetooth device node, read through `cfgmgr32`. It is undocumented, so Windows 11 is unverified.
+  - WinRT `BluetoothDevice.ConnectionStatus` (`winrt-Windows.Devices.Bluetooth`, `winrt-Windows.Devices.Enumeration`) is an optional cross-check and fallback, not a runtime requirement. Node `present` is not a connected signal. Bluetooth off: all nodes not present, WinRT HRESULT `0x800710DF`; never match localised message text.
+- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. The two headset entries seen in change 01 are one physical device that was renamed: one MAC, several nodes under different parent tokens, some stale and disagreeing (hands-free 90%, BLE 70%). The connected check is essential, and the battery value must not be read from "the first node" or by a fixed transport preference (Microsoft does not document one). Proposed rule, to be validated in change 02: use a battery-bearing node that shares a parent token with a node whose connected flag is true; log every candidate (ADR 0017).
+- **Charging state is not tracked.** Earbuds disconnect in the case, so charging cannot be observed. No charging UI, no "fully charged" or "charging ended" rules or events. Change 01 dumped all node properties connected and in the case: no charging flag observed (ADR 0008); only a reliable flag would justify a separate change.
+- Pitfalls: show "Battery data may be outdated" when a connected device's value is stale for long (the old claim that A2DP-only connections do not update the value was not confirmed: the value updated during game audio in change 01); earbuds often report in 10% steps (smooth the time-left estimate); no admin rights needed.
 
 ## Device selection
 
@@ -97,7 +97,7 @@ tests/
 ## UI decisions
 
 - **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). Only the colour/state variant (healthy, warning, critical, disconnected, no device) differs. Three-digit `100` needs smaller digits; decided in change 00.
-- **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The design's tile + number + bar is the large-size variant; at 16 px the icon may simplify to a bold number on a status colour (no border, no bar). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `EarFun Air Pro 4 — 10%`.
+- **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The design's tile + number + bar is the large-size variant; at 16 px the icon may simplify to a bold number on a status colour (no border, no bar). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
 - Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted with a hollow dashed bar and "Last seen". Sparkline and time-left are non-MVP and absent until history exists.
 - Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
 - Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
@@ -120,5 +120,5 @@ tests/
 
 - Python with `uv`; lint/format `ruff`; tests `pytest`. Packaging: PyInstaller (`--onefile --noconsole`) or Nuitka.
 - Backend, service and reminder logic must be testable without Qt and without hardware (use `fake.py`).
-- Device names and MACs in tests, fixtures, docs and mocks are synthetic. Real MACs from Sammy's machine never go into the repo.
-- Hardware-dependent checks are manual steps for Sammy unless he runs them.
+- Device names and MACs in tests, fixtures, docs and mocks are synthetic. Real MACs from the owner's machine never go into the repo. No personal names, emails or local paths either: the repo says "the owner". `tests/test_repo_privacy.py` enforces this; its name check reads a local, git-ignored `.privacy-denylist.txt` (one term per line), so create that file on a fresh clone.
+- Hardware-dependent checks are manual steps for the owner unless they run them.

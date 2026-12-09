@@ -10,4 +10,4 @@ Read the property directly with `ctypes` and `cfgmgr32.dll` (`CM_Get_Device_ID_L
 
 ## Consequences
 - No dependencies, millisecond reads.
-- Change 01 must confirm the output matches Sammy's old PowerShell script.
+- Change 01 must confirm the output matches the owner's old PowerShell script.

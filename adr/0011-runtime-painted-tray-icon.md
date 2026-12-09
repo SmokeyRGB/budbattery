@@ -3,7 +3,7 @@
 Status: Accepted (details open, decided in change 00) (2026-12-08)
 
 ## Context
-Sammy wants the tray icon to show the tracked device's level (e.g. `84`). Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so the mock's 32 px tile with border, number and bar would be unreadable at 100% scaling.
+The owner wants the tray icon to show the tracked device's level (e.g. `84`). Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so the mock's 32 px tile with border, number and bar would be unreadable at 100% scaling.
 
 ## Decision
 - No per-percent assets. A `QPixmap` is painted with `QPainter` whenever level or state changes and set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the sizes needed for the current DPI.
