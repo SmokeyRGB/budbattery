@@ -4,7 +4,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 ## Status
 
-- `01-backend-spike`: implemented on branch `feat/01-backend-spike`, findings approved by the owner on 2026-12-09, not yet committed, reviewed or merged. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Next: finish 01 (checks, `/code-review high`, PR, archive); `00` design and licence work in parallel, its Qt spike after 01's pyproject is on main.
+- `01-backend-spike`: implemented and archived (`openspec/changes/archive/2026-12-09-01-backend-spike/`); PR #3 open, findings approved by the owner on 2026-12-09. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Main spec: `openspec/specs/bluetooth-device-probe/`. Next: merge PR #3; `00` design and licence work in parallel, its Qt spike once 01's pyproject is on main.
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
