@@ -1,6 +1,6 @@
 # 0020: Design system in code: tokens, two font families, tray painter in change 00
 
-Status: Accepted (2026-12-09). The owner approved the tray icon (task 5.4), the Windows 10 popup spike (6.2) and the MVP screens (7.7); results in [validation.md](../openspec/changes/00-design-system-adoption/validation.md).
+Status: Accepted (2026-12-09). The owner approved the tray icon (task 5.4), the Windows 10 popup spike (6.2) and the MVP screens (7.7); results in [validation.md](../openspec/changes/archive/2026-12-09-00-design-system-adoption/validation.md).
 
 Adds to [0010](0010-qml-ui-toolkit.md), [0011](0011-runtime-painted-tray-icon.md) and [0013](0013-asset-licensing-and-tones.md). Replaces nothing in them, except that the font list of 0013 shrinks to two families.
 
