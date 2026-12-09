@@ -25,6 +25,19 @@ Python with PySide6 (Qt): QML for the windows, Qt Widgets for the tray icon. Bat
 - [adr/](adr/README.md): architecture decision records
 - [design/](design/README.md): visual design reference
 
+## Development
+
+Requires Windows, Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```
+uv sync                      # project + dev tools (ruff, pytest)
+uv sync --group spike        # also the WinRT packages used by the backend probe
+uv run pytest                # tests (no Bluetooth hardware needed)
+uv run python -m budbattery.backend.probe [--redact] [--dump] [--watch N]
+```
+
+The probe lists every Bluetooth device Windows knows, grouped by MAC, with the battery value and each connected-state signal side by side. `--redact` swaps the MACs and names it recognises for placeholders (read the result before you paste it anywhere; it cannot recognise every form), `--dump` prints every property of every node, `--watch N` re-reads every N seconds and prints what changed (Ctrl+C to stop). It only reads; it changes nothing on the system.
+
 ## Build and usage
 
 TBD.
