@@ -10,7 +10,7 @@ ADR 0002 says backends return `Reading(mac, name, battery, connected, timestamp)
 - A list of readings cannot express "Bluetooth is off" (state S8, ADR 0016) as distinct from "no devices" (S5).
 - ADR 0017's battery-node rule was Proposed. It had an open tie-break and no rule for a connected device without a qualifying node.
 
-The owner validated the rule on the owner's Windows 10 machine on 2026-12-09, with two headsets, a disconnect and the radio off. The evidence is in `validation.md` of change 02: `openspec/changes/02-backend-model/`, which moves to `openspec/changes/archive/` when the change is archived.
+The owner validated the rule on the owner's Windows 10 machine on 2026-12-09, with two headsets, a disconnect and the radio off. The evidence is in `openspec/changes/archive/2026-12-09-02-backend-model/validation.md`.
 
 That validation also showed three things:
 - Service nodes carry names such as "… Hands-Free AG". The device-level nodes carry the plain device name.

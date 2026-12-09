@@ -99,4 +99,4 @@ Every group ends with `uv run pytest`, `uv run ruff check .` and `uv run ruff fo
 ## Workflow follow-up
 
 - Commit only when the owner asks. Push and PR only after the owner's explicit yes. The owner merges.
-- Archive with `/opsx:archive` after the PR is merged, and update ROADMAP.md Status.
+- Archive with `/opsx:archive` on the branch before merge (as in change 01, commit `c6c13ee`), and update ROADMAP.md Status. Done on 2026-12-09.
