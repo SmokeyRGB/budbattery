@@ -10,6 +10,7 @@ No child processes, no administrator rights.
 from __future__ import annotations
 
 import ctypes
+import logging
 import re
 import sys
 import uuid
@@ -17,6 +18,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TypeVar
+
+from budbattery.backend.base import BackendError, Reading, Scan
+
+logger = logging.getLogger(__name__)
 
 # --- Property keys -----------------------------------------------------------------------
 
@@ -196,26 +201,39 @@ class Node:
         return m.group(1).lower() if m else None
 
 
+# Ranks of nodes that qualify as connected-transport battery sources (see Device._battery_rank).
+_QUALIFYING_RANKS = frozenset({0, 1})
+
+
 @dataclass
 class Device:
     mac: str
     nodes: list[Node] = field(default_factory=list)
 
     def _battery_rank(self, node: Node) -> int:
-        """0: shares a parent token with a node whose connected flag is true; 1: present only;
-        2: neither. ``present`` is a tie-break, not a connected signal (ADR 0017)."""
-        if node.connected:
-            return 0
-        tokens = {n.parent_token for n in self.nodes if n.connected and n.parent_token}
-        if node.parent_token is not None and node.parent_token in tokens:
-            return 0
-        return 1 if node.present else 2
+        """Rank of a battery candidate, lower is better. A node qualifies if it is, or shares a
+        parent token with, a node whose connected flag is true (ADR 0017). 0: qualifying and
+        present; 1: qualifying, not present; 2: not qualifying, present; 3: neither. ``present``
+        orders within the qualifying and non-qualifying groups, it is not a connected signal."""
+        qualifying = node.connected
+        if not qualifying and node.parent_token is not None:
+            tokens = {n.parent_token for n in self.nodes if n.connected and n.parent_token}
+            qualifying = node.parent_token in tokens
+        if qualifying:
+            return 0 if node.present else 1
+        return 2 if node.present else 3
 
     @property
     def battery_nodes(self) -> list[Node]:
-        """Nodes with a valid battery value, best candidate first, then discovery order."""
+        """Nodes with a valid battery value, best candidate first: by rank, within ranks 0 and 1
+        the lower value first, otherwise (and for equal values) discovery order."""
         with_battery = [n for n in self.nodes if n.battery is not None]
-        return sorted(with_battery, key=self._battery_rank)  # stable
+
+        def key(node: Node) -> tuple[int, int]:
+            rank = self._battery_rank(node)
+            return (rank, (node.battery or 0) if rank in _QUALIFYING_RANKS else 0)
+
+        return sorted(with_battery, key=key)  # stable
 
     @property
     def battery_node(self) -> Node | None:
@@ -224,10 +242,49 @@ class Device:
         return nodes[0] if nodes else None
 
     @property
+    def connected(self) -> bool:
+        """True if any node of this MAC has the connected flag set."""
+        return any(n.connected for n in self.nodes)
+
+    @property
+    def live_battery(self) -> int | None:
+        """The battery value while connected, only from a qualifying node (rank 0 or 1); else
+        None."""
+        if not self.connected:
+            return None
+        head = self.battery_node
+        if head is not None and self._battery_rank(head) in _QUALIFYING_RANKS:
+            return head.battery
+        return None
+
+    @property
+    def last_known_battery(self) -> int | None:
+        """Head of the ranking regardless of connection; meaningful only when not connected."""
+        return self.battery
+
+    @property
+    def battery_conflict(self) -> bool:
+        """True if present qualifying (rank 0) battery nodes report more than one value."""
+        return len(self._rank0_values()) > 1
+
+    def _rank0_values(self) -> list[int]:
+        values = {
+            n.battery
+            for n in self.battery_nodes
+            if n.battery is not None and self._battery_rank(n) == 0
+        }
+        return sorted(values)
+
+    @property
     def battery_confirmed(self) -> bool:
         """True if the shown value comes from a node on a connected transport."""
         node = self.battery_node
-        return node is not None and self._battery_rank(node) == 0
+        return node is not None and self._battery_rank(node) in _QUALIFYING_RANKS
+
+    @property
+    def reported_battery(self) -> int | None:
+        """The value a Reading reports: live while connected, last-known otherwise."""
+        return self.live_battery if self.connected else self.last_known_battery
 
     @property
     def battery(self) -> int | None:
@@ -236,9 +293,24 @@ class Device:
 
     @property
     def name(self) -> str | None:
-        node = self.battery_node
-        if node is not None and node.name:
-            return node.name
+        """The device name, best first: a named device-level node (``_is_device_node``) that is
+        connected, then present, then classic (BTHENUM) before BLE, then discovery order. Without
+        one: the name of the node that supplies the reported battery, then the first named node."""
+
+        def device_node_key(item: tuple[int, Node]) -> tuple[bool, bool, int, int]:
+            index, node = item
+            classic = node.instance_id.split("\\", 1)[0].upper() == "BTHENUM"
+            return (not node.connected, not node.present, 0 if classic else 1, index)
+
+        candidates = [
+            (i, n) for i, n in enumerate(self.nodes) if n.name and _is_device_node(n.instance_id)
+        ]
+        if candidates:
+            return min(candidates, key=device_node_key)[1].name
+        reported = self.reported_battery
+        supplier = self.battery_node if reported is not None else None
+        if supplier is not None and supplier.name:
+            return supplier.name
         return next((n.name for n in self.nodes if n.name), None)
 
 
@@ -253,6 +325,26 @@ def group_nodes(nodes: list[Node]) -> tuple[list[Device], list[Node]]:
         else:
             devices.setdefault(mac, Device(mac)).nodes.append(node)
     return list(devices.values()), ungrouped
+
+
+def _is_device_node(instance_id: str) -> bool:
+    """True for a device-level node (classic ``BTHENUM\\Dev_...`` or BLE ``BTHLE\\Dev_...``),
+    false for service, hands-free and ``BTHLEDevice`` nodes."""
+    parts = instance_id.split("\\")
+    return (
+        len(parts) > 1
+        and parts[0].upper() in ("BTHENUM", "BTHLE")
+        and parts[1].lower().startswith("dev_")
+    )
+
+
+def device_reading(device: Device, timestamp: datetime) -> Reading:
+    """One Reading for a device: live battery while connected, last-known otherwise.
+
+    The name is ``Device.name``, falling back to the MAC.
+    """
+    battery = device.reported_battery
+    return Reading(device.mac, device.name or device.mac, battery, device.connected, timestamp)
 
 
 # --- ctypes layer -------------------------------------------------------------------------
@@ -287,7 +379,7 @@ def _cfgmgr():
     if _dll is not None:
         return _dll
     if sys.platform != "win32":
-        raise RuntimeError("cfgmgr32 is only available on Windows")
+        raise CfgmgrUnavailable("cfgmgr32 is only available on Windows")
     from ctypes import wintypes
 
     dll = ctypes.WinDLL("cfgmgr32")
@@ -331,6 +423,10 @@ def _cfgmgr():
         fn.restype = wintypes.ULONG
     _dll = dll
     return dll
+
+
+class CfgmgrUnavailable(OSError):
+    """cfgmgr32 cannot be loaded (not Windows)."""
 
 
 class CfgmgrError(OSError):
@@ -494,3 +590,68 @@ def dump_node_properties(instance_id: str) -> list[tuple[PropKey, PropValue | No
         except CfgmgrError as exc:  # one odd key must not hide the rest of the node
             props.append((key, f"error: {exc}"))
     return props
+
+
+# --- Backend ------------------------------------------------------------------------------
+
+
+class CfgmgrBackend:
+    """The Windows backend: one scan of every known Bluetooth node (design D4).
+
+    The node source and the clock are injectable so the rule runs on synthetic nodes on any OS.
+    Constructing the backend does not load ``cfgmgr32.dll``.
+    """
+
+    def __init__(
+        self,
+        read_nodes: Callable[[], list[Node]] | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._read_nodes = read_nodes
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    def read(self) -> Scan:
+        ts = self._clock()
+        source = self._read_nodes or read_nodes  # module-level read_nodes, resolved at call time
+        try:
+            nodes = source()
+        except OSError as exc:
+            raise BackendError(f"reading Bluetooth nodes failed: {exc}") from exc
+        devices, _ungrouped = group_nodes(nodes)
+        readings = []
+        for device in devices:
+            reading = device_reading(device, ts)
+            self._log_device(device, reading)
+            readings.append(reading)
+        readings.sort(key=lambda r: r.mac)
+        bluetooth_off = bool(nodes) and not any(n.present for n in nodes)
+        return Scan(tuple(readings), bluetooth_off, ts)
+
+    @staticmethod
+    def _log_device(device: Device, reading: Reading) -> None:
+        mac = device.mac
+        for node in device.battery_nodes:
+            logger.debug(
+                "%s candidate %d%% rank=%d connected=%s present=%s parent=%s node=%s",
+                mac,
+                node.battery,
+                device._battery_rank(node),
+                node.connected,
+                node.present,
+                node.parent_token,
+                node.instance_id,
+            )
+        for node in device.nodes:
+            if node.errors:
+                logger.debug("%s node %s errors: %s", mac, node.instance_id, "; ".join(node.errors))
+        logger.debug(
+            "%s chosen battery=%s connected=%s live=%s",
+            mac,
+            reading.battery,
+            reading.connected,
+            reading.connected and reading.battery is not None,
+        )
+        if device.battery_conflict:
+            logger.warning(
+                "%s battery conflict on connected transport: %s", mac, device._rank0_values()
+            )

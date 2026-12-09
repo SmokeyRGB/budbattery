@@ -70,12 +70,18 @@ def test_devices_keep_order_of_first_appearance():
     assert [d.mac for d in devices] == ["02:00:00:00:00:02", "02:00:00:00:00:01"]
 
 
-def test_name_comes_from_battery_node():
+def test_name_comes_from_device_node_not_battery_node():
     devices, _ = group_nodes(
         [_node(DEVICE_NODE, name="Synthetic Buds"), _node(HF_NODE, name="Hands-Free", battery=84)]
     )
-    assert devices[0].name == "Hands-Free"
+    assert devices[0].name == "Synthetic Buds"
     assert devices[0].battery == 84
+    assert devices[0].battery_node.instance_id == HF_NODE
+
+
+def test_name_comes_from_battery_node_without_device_node_name():
+    devices, _ = group_nodes([_node(DEVICE_NODE), _node(HF_NODE, name="Hands-Free", battery=84)])
+    assert devices[0].name == "Hands-Free"
     assert devices[0].battery_node.instance_id == HF_NODE
 
 
@@ -177,3 +183,16 @@ def test_all_zero_address_is_not_a_mac():
         )
         is None
     )
+
+
+def test_rank_zero_nodes_are_ordered_by_lower_battery_first():
+    connected = Node(DEVICE_NODE, True, connected_value=True)
+    hf_90 = Node(HF, True, battery_value=90)
+    hf_80 = Node(
+        HF.replace("_C00000000", "_C00000001"),
+        True,
+        battery_value=80,
+    )
+    devices, _ = group_nodes([connected, hf_90, hf_80])
+    assert devices[0].battery_node is hf_80
+    assert devices[0].battery_nodes == [hf_80, hf_90]
