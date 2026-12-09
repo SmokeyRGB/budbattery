@@ -1,6 +1,6 @@
 # 0010: QML for windows, Widgets for the tray
 
-Status: Proposed; validated by a spike in change 00 (2026-12-08)
+Status: Accepted (2026-12-09). The Windows 10 spike in change 00 passed every required criterion; results in [validation.md](../openspec/changes/archive/2026-12-09-00-design-system-adoption/validation.md).
 
 ## Context
 The design needs many custom components (toggle, segmented control, battery bar, rule row, sparkline, chart), live light/dark switching and animations. Qt Widgets + QSS needs custom painting for most of these; QML is shorter.
@@ -12,3 +12,4 @@ The design needs many custom components (toggle, segmented control, battery bar,
 
 ## Consequences
 - Two languages (Python, QML) and a larger exe; tests for QML components are harder than for Widgets.
+- A frameless transparent popup flickers on open if it is hidden while opaque. It must fade its content to transparent and hide afterwards (found in the change 00 spike).

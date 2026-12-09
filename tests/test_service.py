@@ -6,7 +6,6 @@ import logging
 import subprocess
 import sys
 import threading
-import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -1008,12 +1007,6 @@ def test_service_and_config_import_no_qt():
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-
-
-def test_pyproject_still_has_no_runtime_dependencies():
-    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-    assert data["project"]["dependencies"] == []
 
 
 def test_service_with_a_locked_config_tracks_in_memory_and_leaves_the_file(tmp_path, monkeypatch):

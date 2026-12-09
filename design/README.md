@@ -21,11 +21,12 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 | Time left, sparkline, history | Non-MVP. Mocks show them; the MVP popup card and dialog render without them. |
 | Detail and Settings windows | Ordinary windows: no "Back to popup" arrow, no theme toggle (Settings → Appearance has System/Light/Dark). |
 | Percent format | `84%` everywhere, no space. |
-| Tray icon | The mock's 32px tile (border, number, bar) is the large-size variant only. Windows shows 16px icons at 100% scaling, so the real icon is rendered at the device-pixel size and may simplify to a bold number on a status colour at small sizes. Final design is decided in change 00 from real renders. Tray icon follows the **taskbar** theme, not the app theme. |
-| Fonts and icons | Must be bundled and allow private and commercial use (OFL and Apache are fine), recorded in `assets/LICENSES.md`. |
+| Tray icon | The final design is `tray_icon/approved.png` ([ADR 0020](../adr/0020-design-system-in-code.md)): one bordered tile for every state, Segoe UI digits, `100` condensed, a level bar at every size. `tray_icon_states_32px_64px/` is superseded by it. The icon is rendered at the device-pixel size for the current DPI and follows the **taskbar** theme, not the app theme. |
+| Fonts and icons | Must be bundled and allow private and commercial use (OFL and Apache are fine), recorded in `assets/LICENSES.md`. Two families ship: Plus Jakarta Sans (display, headline, title) and Instrument Sans (body, label, mono with `tnum`). Source Code Pro is dropped; older mocks still load it, ignore that. |
 | Tray icon content | Shows the tracked device's level as a number (`84`), painted at runtime. No per-percent assets. |
-| Missing components | `components/*.html` sticker sheets referenced by the design doc do not exist. Derive hover/focus/disabled states from the screens and add them in change 00. |
-| Not designed yet | Rule editor, empty/error states (no devices, Bluetooth off, tracked device not found, bad upload, nothing tracked (S3), device-list subgroups, disconnected row style), tray right-click menu, keyboard focus styling, segmented control states, S6 and list rows without a known last-seen time ("Last seen: 90%"), a "no data yet / backend error" look. |
+| Component states | Default, hover, focus and disabled states of button, toggle, list row, battery bar, subgroup header and the "Track this device" selector are in `components/code.html`. |
+| Designed in 00 | Empty/error states (S2–S8, no scan yet, backend error) in `popup_states/`. Device-list subgroups, the disconnected row style and rows without a last-seen time in `tray_popup/`. Keyboard focus styling, hover and disabled states in `components/`. Tray right-click menu in `tray_menu/`. |
+| Moved to 00b | Rule editor and rule-row level editing, segmented control states, tone upload states including a bad upload, the "Remind again at N%" picker. |
 
 ## Files
 
@@ -34,4 +35,8 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 - `device_detail_history/` — Detail window (non-MVP content: chart, time left).
 - `settings/` — reminder rules, poll interval, autostart, appearance.
 - `reminder_modal_dialog/` — modal reminder dialog.
-- `tray_icon_states_32px_64px/` — tray icon states (see tray icon rule above).
+- `popup_states/` — popup states S1–S8, "Looking for devices…" and the backend-error look, light and dark.
+- `components/` — component states (default, hover, focus, disabled), light and dark.
+- `tray_menu/` — tray right-click menu (items and order only).
+- `tray_icon/approved.png` — the approved tray icon design (ADR 0020).
+- `tray_icon_states_32px_64px/` — **superseded** by `tray_icon/approved.png`; kept for history.

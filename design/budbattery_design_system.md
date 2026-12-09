@@ -7,7 +7,7 @@ description: "A quiet design system for budbattery (Windows 10 and 11), pairing 
 
 ## Overview
 
-`budbattery` is a quiet Windows 11 system tray utility for Bluetooth headphone battery levels. It is not a dashboard: the user glances at the tray icon, occasionally opens a compact 2-second flyout, and only hears from the app when a battery threshold matters.
+`budbattery` is a quiet Windows 10 and 11 system tray utility for Bluetooth headphone battery levels. It is not a dashboard: the user glances at the tray icon, occasionally opens a compact 2-second flyout, and only hears from the app when a battery threshold matters.
 
 The visual language blends **Windows Fluent restraint (without Mica or other Win11-only effects)** with **high-legibility typographic hierarchy**. Every view has one hero—the battery percentage—supported by calm neutral surfaces, hairline 1px borders, and unambiguous semantic status colors (emerald for healthy, amber for low, crimson for critical, and neutral slate-grey for disconnected). All tokens are structured so they map 1:1 to a Python `tokens.py` module, Qt Style Sheets (QSS), and `QPainter` runtime drawing routines in PySide6.
 
@@ -49,7 +49,7 @@ colors:
     on-healthy: "#FFFFFF"
     healthy-container: "#D3F4E2"
     on-healthy-container: "#06371F"
-    warning: "#9A4800"
+    warning: "#C25700"
     on-warning: "#FFFFFF"
     warning-container: "#FCE6D2"
     on-warning-container: "#461E00"
@@ -109,7 +109,7 @@ colors:
 
 ## Typography
 
-**Plus Jakarta Sans** anchors hero percentages and window headings with clean geometric numerals (`tabular-nums`), paired with **Instrument Sans** for crisp UI labels and **Source Code Pro** for timestamps, poll intervals, and technical metadata.
+**Plus Jakarta Sans** is used for hero percentages and headings (tabular numerals). **Instrument Sans** is used for UI labels and for timestamps and technical metadata (tabular numerals). Both fonts are bundled with the app (`assets/fonts/`).
 
 ```yaml
 typography:
@@ -164,11 +164,12 @@ typography:
     lineHeight: 14px
     letterSpacing: 0.02em
   mono-sm:
-    fontFamily: "Source Code Pro"
+    fontFamily: "Instrument Sans"
     fontSize: 12px
     fontWeight: 500
     lineHeight: 16px
     letterSpacing: 0em
+    fontFeature: "tnum"
 ```
 
 ## Layout & Spacing
@@ -204,6 +205,27 @@ rounded:
   full: 9999px
 ```
 
+## Focus
+
+The keyboard focus ring is 2 px wide in `primary`, drawn 2 px outside the element and following the element's radius; it differs from the plain row border and from the selection style.
+
+```yaml
+focus:
+  ring-width: 2px
+  ring-offset: 2px
+  ring-color: primary
+```
+
+## Taskbar reference colours
+
+These are the Windows 10 default taskbar colours measured on the owner's machine on 2026-12-09 (100% scaling, accent colour and transparency off); they are used only for the tray icon contrast test and render sheet, not for UI surfaces.
+
+```yaml
+taskbar:
+  light: "#EEEEEE"
+  dark: "#101010"
+```
+
 ## Motion & Micro-interaction
 
 Motion is subtle and functional: the battery bar eases smoothly when percentage updates (`280ms`), the tray popup fades and slides up 6px on open (`180ms`), and interactive rows or toggles respond in `120ms`. Nothing loops or pulses decoratively.
@@ -230,13 +252,13 @@ motion:
 
 ## Voice & Content Strategy
 
-- **Tone:** Calm, factual, and neighborly. Never scold or alarm the user ("Time to plug in your Sony WH-1000XM5 — 15% left" rather than "CRITICAL BATTERY WARNING!").
-- **Honest uncertainty:** Show `"Updated 20 s ago"`, `"Battery data may be outdated"`, and `"Disconnected · Last seen 3 h ago: 90 %"` plainly, with muted slate styling instead of error red.
-- **Capitalisation & numerals:** Sentence case for headings, labels, and buttons. Percentages always include a space or tight tabular alignment (always `84%`, no space, including prose and status lines). Relative times use short units (`20 s ago`, `3 h ago`, `~6 h 40 m left`).
+- **Tone:** Calm, factual, and neighborly. Never scold or alarm the user ("Time to plug in your Example Buds — 15% left" rather than "CRITICAL BATTERY WARNING!").
+- **Honest uncertainty:** Show `"Updated 20 s ago"`, `"Battery data may be outdated"`, and `"Not connected · Last seen 3 h ago: 90%"` plainly, with muted slate styling instead of error red.
+- **Capitalisation & numerals:** Sentence case for headings, labels, and buttons. Percentages use tabular numerals and no space (`84%`), including prose and status lines. Relative times use short units (`20 s ago`, `3 h ago`, `~6 h 40 m left`).
 
 ## Components
 
-The `components/*.html` sticker sheets referenced below **do not exist** in this repo. Derive components from the screen mocks and complete their states (hover, focus, disabled) in roadmap change 00. The list names the intended components.
+Component states (default, hover, focus, disabled) are in `design/components/code.html`. The `@components/*.html` references below are names only.
 
 - **Battery Bar** → `@components/battery-bar.html` — `battery-bar-default`
 - **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`

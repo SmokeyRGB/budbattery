@@ -38,7 +38,7 @@ globalThis.tailwind.config = {
         'light-on-healthy': '#FFFFFF',
         'light-healthy-container': '#D3F4E2',
         'light-on-healthy-container': '#06371F',
-        'light-warning': '#9A4800',
+        'light-warning': '#C25700',
         'light-on-warning': '#FFFFFF',
         'light-warning-container': '#FCE6D2',
         'light-on-warning-container': '#461E00',
@@ -117,7 +117,7 @@ globalThis.tailwind.config = {
         'title': ['"Plus Jakarta Sans"', 'sans-serif'],
         'body': ['"Instrument Sans"', 'sans-serif'],
         'label': ['"Instrument Sans"', 'sans-serif'],
-        'mono': ['"Source Code Pro"', 'monospace'],
+        'mono': ['"Instrument Sans"', 'sans-serif'],
       },
       fontSize: {
         'display-hero': ['44px', { lineHeight: '48px', letterSpacing: '-0.03em', fontWeight: '700' }],
@@ -153,9 +153,10 @@ globalThis.tailwind.config = {
 };
 if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </script>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>  .tnum { font-feature-settings: 'tnum'; }
+  .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
 </head>
 <body class="bg-light-surface-dim dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
   <div class="min-h-[1024px] flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
@@ -179,7 +180,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <!-- Windows 11 Desktop Area with Anchored Tray Flyout -->
     <main class="flex-1 flex flex-col items-end justify-end px-gutter-xl pb-gutter-lg">
       <!-- Flyout Container (380px) -->
-      <section aria-label="budbattery tray flyout" class="w-full max-w-[380px] rounded-md bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 backdrop-blur-md border border-light-outline-variant dark:border-dark-outline-variant shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
+      <section aria-label="budbattery tray flyout" class="w-full max-w-[380px] rounded-md bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 border border-light-outline-variant dark:border-dark-outline-variant shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
         <!-- Flyout Header -->
         <div class="flex items-center justify-between gap-gutter-sm">
           <div class="flex items-center gap-gutter-sm">
@@ -204,11 +205,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">headphones</span>
               </span>
               <div class="min-w-0">
-                <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h1>
-                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Updated 20 s ago</p>
+                <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Example Buds</h1>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">Updated 20 s ago</p>
               </div>
             </div>
-            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-healthy dark:text-dark-healthy shrink-0">84%</span>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums tnum text-light-healthy dark:text-dark-healthy shrink-0">84%</span>
           </header>
 
           <!-- Battery Bar -->
@@ -222,7 +223,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <svg width="88" height="22" viewBox="0 0 88 22" aria-label="6 hour battery trend">
                 <polyline fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="text-light-healthy dark:text-dark-healthy" points="2,4 18,6 34,8 50,11 66,14 86,17"></polyline>
               </svg>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">~6 h 40 m left</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">~6 h 40 m left</span>
             </div>
             <button type="button" class="font-label text-label-lg text-light-primary dark:text-dark-primary hover:underline">
               <span data-design-text-token="label-lg">History</span>
@@ -238,11 +239,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">headphones</span>
               </span>
               <div class="min-w-0">
-                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h2>
-                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Last polled 14 m ago</p>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Example Buds</h2>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">Last polled 14 m ago</p>
               </div>
             </div>
-            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">68%</span>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums tnum text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">68%</span>
           </header>
 
           <div role="progressbar" aria-valuenow="68" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 68% (stale)" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
@@ -263,11 +264,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bluetooth_disabled</span>
               </span>
               <div class="min-w-0">
-                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</h2>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disconnected, last seen 3 h ago: 90 %</p>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Example Buds</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Not connected · Last seen 3 h ago: 90%</p>
               </div>
             </div>
-            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-disconnected dark:text-dark-disconnected shrink-0">90%</span>
+            <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums tnum text-light-disconnected dark:text-dark-disconnected shrink-0">90%</span>
           </header>
 
           <div data-component-id="battery-bar-disconnected" data-component-type="battery-bar" data-component-variant="disconnected" role="progressbar" aria-valuenow="90" aria-valuemin="0" aria-valuemax="100" aria-label="Last seen battery level 90%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
@@ -279,51 +280,46 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="flex flex-col gap-gutter-sm">
           <div class="flex items-center justify-between px-gutter-xs">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Track this device</span>
-            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">3 paired</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">4 devices</span>
           </div>
 
-          <!-- COMPONENT: list-row-tracked -->
-          <button data-component-id="list-row-tracked" data-component-type="list-row" data-component-variant="tracked" type="button" aria-pressed="true" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-primary-container/50 dark:bg-dark-primary-container/40 border border-light-primary dark:border-dark-primary text-left transition-colors duration-state-change ease-state-change">
+          <!-- Subgroup: Connected (expanded, a device is connected) -->
+          <button type="button" aria-expanded="true" class="w-full flex items-center justify-between px-gutter-xs py-gutter-xs rounded-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Connected</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">expand_more</span>
+          </button>
+          <button data-component-id="list-row-tracked" data-component-type="list-row" data-component-variant="tracked" type="button" aria-pressed="true" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-primary-container dark:bg-dark-primary-container text-left transition-colors duration-state-change ease-state-change">
             <div class="flex items-center gap-gutter-md min-w-0">
               <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">headphones</span>
               <div class="min-w-0">
-                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Sony WH-1000XM5</div>
+                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Example Buds</div>
                 <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Tracked in tray</div>
               </div>
             </div>
             <div class="flex items-center gap-gutter-sm shrink-0">
-              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-healthy dark:text-dark-healthy">84%</span>
+              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums tnum text-light-healthy dark:text-dark-healthy">84%</span>
               <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">radio_button_checked</span>
             </div>
           </button>
-
-          <!-- COMPONENT: list-row-default -->
-          <button data-component-id="list-row-default" data-component-type="list-row" data-component-variant="default" type="button" aria-pressed="false" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
-            <div class="flex items-center gap-gutter-md min-w-0">
-              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">earbuds</span>
-              <div class="min-w-0">
-                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">AirPods Pro 2</div>
-                <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disconnected · 3 h ago</div>
-              </div>
-            </div>
-            <div class="flex items-center gap-gutter-sm shrink-0">
-              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-disconnected dark:text-dark-disconnected">90%</span>
-              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline" aria-hidden="true">radio_button_unchecked</span>
-            </div>
-          </button>
-
-          <button data-component-id="list-row-default" data-component-type="list-row" data-component-variant="default" type="button" aria-pressed="false" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
+          <!-- focus ring shown statically on this row for review -->
+          <button data-component-id="list-row-default" data-component-type="list-row" data-component-variant="default" type="button" aria-pressed="false" class="w-full flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change ring-2 ring-offset-2 ring-light-primary dark:ring-dark-primary ring-offset-light-surface-container-lowest dark:ring-offset-dark-surface-container-low outline-none">
             <div class="flex items-center gap-gutter-md min-w-0">
               <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">headset_mic</span>
               <div class="min-w-0">
-                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Bose QC Ultra</div>
+                <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">Example Headset</div>
                 <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Connected</div>
               </div>
             </div>
             <div class="flex items-center gap-gutter-sm shrink-0">
-              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums text-light-healthy dark:text-dark-healthy">61%</span>
+              <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums tnum text-light-healthy dark:text-dark-healthy">52%</span>
               <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline" aria-hidden="true">radio_button_unchecked</span>
             </div>
+          </button>
+
+          <!-- Subgroup: Not connected (collapsed because a device is connected; ADR 0016) -->
+          <button type="button" aria-expanded="false" class="w-full flex items-center justify-between px-gutter-xs py-gutter-xs rounded-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Not connected</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
           </button>
         </div>
 
@@ -335,6 +331,59 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
         </footer>
       </section>
+
+      <!-- Preview of the device list when nothing is connected (not part of the flyout) -->
+      <div class="w-full max-w-[380px] mt-gutter-lg flex flex-col gap-gutter-sm">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-xs">Preview: nothing connected</span>
+        <section aria-label="Device list preview, nothing connected" class="rounded-md bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-low/95 border border-light-outline-variant dark:border-dark-outline-variant shadow-xl p-gutter-lg">
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between px-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Track this device</span>
+          </div>
+
+          <button type="button" aria-expanded="true" class="w-full flex items-center justify-between px-gutter-xs py-gutter-xs rounded-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Connected</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">expand_more</span>
+          </button>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-gutter-xs">No devices connected</p>
+
+          <button type="button" aria-expanded="true" class="w-full flex items-center justify-between px-gutter-xs py-gutter-xs rounded-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Not connected</span>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">expand_more</span>
+          </button>
+          <button data-component-id="list-row-disconnected" data-component-type="list-row" data-component-variant="disconnected" type="button" aria-pressed="false" class="w-full flex flex-col gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
+            <div class="w-full flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[18px] text-light-disconnected dark:text-dark-disconnected shrink-0" aria-hidden="true">earbuds</span>
+                <div class="min-w-0">
+                  <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-disconnected dark:text-dark-disconnected truncate">Example Earphones</div>
+                  <div data-design-text-token="body-sm" class="font-body text-body-sm tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">Last seen 2 d: 60%</div>
+                </div>
+              </div>
+              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">radio_button_unchecked</span>
+            </div>
+            <div data-component-id="battery-bar-hollow" data-component-type="battery-bar" data-component-variant="hollow" class="w-full h-2" aria-hidden="true">
+              <div class="h-full w-[60%] rounded-bar border border-dashed border-light-disconnected dark:border-dark-disconnected bg-transparent"></div>
+            </div>
+          </button>
+          <button data-component-id="list-row-disconnected" data-component-type="list-row" data-component-variant="disconnected" type="button" aria-pressed="false" class="w-full flex flex-col gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change ease-state-change">
+            <div class="w-full flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="material-symbols-outlined text-[18px] text-light-disconnected dark:text-dark-disconnected shrink-0" aria-hidden="true">speaker</span>
+                <div class="min-w-0">
+                  <div data-design-text-token="label-lg" class="font-label text-label-lg text-light-disconnected dark:text-dark-disconnected truncate">Example Speaker</div>
+                  <div data-design-text-token="body-sm" class="font-body text-body-sm tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">Last seen: 60%</div>
+                </div>
+              </div>
+              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">radio_button_unchecked</span>
+            </div>
+            <div data-component-id="battery-bar-hollow" data-component-type="battery-bar" data-component-variant="hollow" class="w-full h-2" aria-hidden="true">
+              <div class="h-full w-[60%] rounded-bar border border-dashed border-light-disconnected dark:border-dark-disconnected bg-transparent"></div>
+            </div>
+          </button>
+        </div>
+        </section>
+      </div>
     </main>
 
     <!-- Subtle Windows 11 Taskbar Anchor Strip -->
@@ -345,16 +394,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <!-- Active budbattery tray icon -->
         <div class="p-gutter-xs rounded-sm bg-light-primary-container dark:bg-dark-primary-container">
           <svg width="24" height="24" viewBox="0 0 32 32" aria-label="budbattery tray icon 84%">
-            <rect x="1" y="1" width="30" height="30" rx="6" fill="#FFFFFF" fill-opacity="0.85" stroke="#D4D5DC" stroke-width="1"></rect>
-            <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" fill="#181C22">84</text>
-            <rect x="5" y="24" width="22" height="3" rx="1.5" fill="#E2E1DC"></rect>
-            <rect x="5" y="24" width="18.5" height="3" rx="1.5" fill="#146C43"></rect>
+            <rect x="1" y="1" width="30" height="30" rx="6" fill-opacity="0.85" stroke-width="1" class="fill-light-surface-container-lowest stroke-light-outline-variant dark:fill-dark-surface-container-low dark:stroke-dark-outline-variant"></rect>
+            <text x="16" y="19" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="14" class="fill-light-on-surface dark:fill-dark-on-surface">84</text>
+            <rect x="5" y="24" width="22" height="3" rx="1.5" class="fill-light-surface-container-high dark:fill-dark-surface-container-highest"></rect>
+            <rect x="5" y="24" width="18.5" height="3" rx="1.5" class="fill-light-healthy dark:fill-dark-healthy"></rect>
           </svg>
         </div>
       </div>
       <div class="flex flex-col items-end">
-        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-on-surface dark:text-dark-on-surface">9:41 AM</span>
-        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">12/8/2026</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums tnum text-light-on-surface dark:text-dark-on-surface">9:41 AM</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums tnum text-light-on-surface-variant dark:text-dark-on-surface-variant">12/8/2026</span>
       </div>
     </footer>
   </div>

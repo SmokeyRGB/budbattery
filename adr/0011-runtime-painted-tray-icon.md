@@ -1,6 +1,6 @@
 # 0011: Tray icon is a runtime-painted number, DPI and taskbar-theme aware
 
-Status: Accepted (details open, decided in change 00) (2026-12-08)
+Status: Accepted (2026-12-08); details decided in [0020](0020-design-system-in-code.md) (2026-12-09)
 
 ## Context
 The owner wants the tray icon to show the tracked device's level (e.g. `84`). Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so the mock's 32 px tile with border, number and bar would be unreadable at 100% scaling.
@@ -13,4 +13,4 @@ The owner wants the tray icon to show the tracked device's level (e.g. `84`). Wi
 - Verify with real renders at 100/125/150/200% scaling before approval.
 
 ## Consequences
-- Open: how to render `100` and whether a status cue beyond colour fits at 16 px.
+- `100` is condensed and the level bar shows at every size, including 16 px (ADR 0020).
