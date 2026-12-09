@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-09)
 
+Partially superseded by [0019](0019-device-service.md) (2026-12-09): de-duplicating the conflict warning moves from change 03 to change 04.
+
 Partially supersedes [0002](0002-layered-architecture.md): its return type (`Reading` → `Scan`); the rest of 0002 stands. Settles the Proposed battery section of [0017](0017-connected-check-method.md).
 
 ## Context
@@ -34,7 +36,7 @@ That validation also showed three things:
 - The probe shows the same ranking as the app.
 
 ## Consequences
-- Change 03 codes against `Backend`, `Scan` and `Reading` and uses `FakeBackend` in tests. It owns the per-device memory of the last value and any de-duplication of the conflict warning.
+- Change 03 codes against `Backend`, `Scan` and `Reading` and uses `FakeBackend` in tests. It owns the per-device memory of the last value and any de-duplication of the conflict warning. Moved to change 04 by [0019](0019-device-service.md): the filter belongs where logging is configured.
 - Right after a connection, Windows Settings can briefly show an older value (seen in validation). "Matches Settings" checks need a second look.
 - Not verified:
   - Windows 11

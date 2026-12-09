@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from budbattery.backend import base
-from budbattery.backend.base import Reading, Scan
+from budbattery.backend.base import Reading, Scan, is_valid_battery, is_valid_mac
 
 TS = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 MAC = "02:00:00:00:00:01"
@@ -31,6 +31,23 @@ def test_bad_mac_raises(mac):
         _reading(mac=mac)
 
 
+def test_is_valid_mac_accepts_upper_case_only():
+    assert is_valid_mac(MAC) is True
+    assert is_valid_mac("02:00:00:00:00:0a") is False
+
+
+@pytest.mark.parametrize(
+    "text", ["02:00:00:00:00", "02:00:00:00:00:01:02", "", "02-00-00-00-00-01"]
+)
+def test_is_valid_mac_rejects_wrong_length_and_form(text):
+    assert is_valid_mac(text) is False
+
+
+@pytest.mark.parametrize("value", [None, 123, b"02:00:00:00:00:01", ["02:00:00:00:00:01"]])
+def test_is_valid_mac_rejects_non_strings(value):
+    assert is_valid_mac(value) is False
+
+
 @pytest.mark.parametrize("battery", [-1, 101, True, 50.0])
 def test_bad_battery_raises(battery):
     with pytest.raises(ValueError):
@@ -40,6 +57,16 @@ def test_bad_battery_raises(battery):
 @pytest.mark.parametrize("battery", [0, None, 100])
 def test_zero_none_and_hundred_are_accepted(battery):
     assert _reading(battery=battery).battery == battery
+
+
+@pytest.mark.parametrize("value", [0, 100, 50])
+def test_is_valid_battery_accepts_ints_in_range(value):
+    assert is_valid_battery(value) is True
+
+
+@pytest.mark.parametrize("value", [-1, 101, True, 50.0, "50", None])
+def test_is_valid_battery_rejects_everything_else(value):
+    assert is_valid_battery(value) is False
 
 
 def test_naive_timestamp_raises():

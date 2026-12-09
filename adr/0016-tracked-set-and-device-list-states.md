@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-08)
 
+Amended by [0019](0019-device-service.md) (2026-12-09): wording when no last-seen time is known.
+
 Adds to [0005](0005-single-tracked-device.md); replaces nothing in it.
 
 ## Context
@@ -24,6 +26,7 @@ Adds to [0005](0005-single-tracked-device.md); replaces nothing in it.
   | S8 | Bluetooth is off | "Bluetooth is off" | "Turn on Bluetooth in Windows to see your device's battery." | "budbattery — Bluetooth is off" |
 
   List labels: "Connected", "Not connected", "Track this device", "Last seen {time}: {percent}". Each text says what is wrong and what to do, without jargon such as HFP.
+- When the app never saw the device connected, there is no last-seen time: the S6 hint and the list label read "Last seen: {percent}" (no time).
 - Localisation: all user-visible strings go through Qt's translation system, not a custom string library. QML uses `qsTr()`, Python and Widgets use `self.tr()` (`QT_TR_NOOP` for strings defined outside a context). Strings are extracted with `pyside6-lupdate` into `.ts` files, compiled with `pyside6-lrelease`, loaded via `QTranslator`; English source text is the fallback. Placeholders use `%1` and plurals use `%n`, never concatenation. Relative times ("20 s", "2 d") go through one formatter. Only English ships now; translations can be added later without code changes.
 - Device list is split into "Connected" and "Not connected" subgroups.
   - Disconnected rows use the muted slate tokens, a hollow dashed bar instead of a fill, and "Last seen 2 d: 60%".

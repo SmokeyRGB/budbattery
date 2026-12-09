@@ -28,8 +28,8 @@ Tray icon + small popup that shows the battery level of connected Bluetooth head
 Three layers, so the backend can be swapped (BLE, Linux later) and the UI tested with fake data:
 
 ```
-Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, alerts) --Qt signals--> UI (tray + popup)
-                                                      |
+Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, alerts) --snapshots--> UI (tray + popup)
+                                                      |                                 (change 04 bridges them to Qt signals)
                                                 SQLite (history)
 ```
 
@@ -59,11 +59,11 @@ assets/ (fonts, icons as SVG, tones) + LICENSES.md
 src/budbattery/
   __main__.py        # QApplication, single-instance check (QLocalServer/QLocalSocket)
   backend/ base.py cfgmgr.py winrt_status.py fake.py
-  service.py         # polling, grouping by MAC, tracked set, reminder engine hookup, signals
+  service.py         # state, tracked set, S1–S8 snapshots (Qt-free; 04 adds timer/thread/signals)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
   ui/ tokens.py tray.py + qml/ (popup, detail, settings, dialog, components)
-  config.py
+  config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 ```
 

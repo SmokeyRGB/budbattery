@@ -1,0 +1,1036 @@
+"""Device service: states, memory across scans, tracking, persistence, errors, threads."""
+
+import dataclasses
+import json
+import logging
+import subprocess
+import sys
+import threading
+import tomllib
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from budbattery.backend.base import BackendError, Reading, Scan
+from budbattery.backend.fake import FakeBackend
+from budbattery.config import Config, ConfigStore, LastSeen
+from budbattery.service import STALE_AFTER, DeviceService, Snapshot, TrackedState
+
+MAC1 = "02:00:00:00:00:01"
+MAC2 = "02:00:00:00:00:02"
+MAC3 = "02:00:00:00:00:03"
+S = TrackedState
+
+
+def at(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 9, hour, minute, tzinfo=UTC)
+
+
+def rd(mac: str, battery: int | None, connected: bool, ts: datetime, name: str = "Example Buds"):
+    return Reading(mac, name, battery, connected, ts)
+
+
+def scan(ts: datetime, *readings: Reading, off: bool = False) -> Scan:
+    return Scan(tuple(readings), off, ts)
+
+
+def one(mac: str, battery: int | None, connected: bool, ts: datetime) -> Scan:
+    return scan(ts, rd(mac, battery, connected, ts))
+
+
+class CountingStore(ConfigStore):
+    """A real store that records every saved Config."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self.saved: list[Config] = []
+
+    def save(self, config: Config) -> bool:
+        self.saved.append(config)
+        return super().save(config)
+
+
+@pytest.fixture
+def store(tmp_path):
+    return CountingStore(tmp_path / "budbattery" / "config.json")
+
+
+def prepare(store, tracked=(), records=None):
+    """Write a config file, then forget the saves it took."""
+    store.save(Config(tracked=tuple(tracked), last_seen=records or {}))
+    store.saved.clear()
+
+
+def make(store, scans, clock=lambda: at(23, 59)):
+    return DeviceService(FakeBackend(scans), store, clock)
+
+
+def run(svc, count):
+    snap = None
+    for _ in range(count):
+        snap = svc.poll()
+    return snap
+
+
+# --- 5.1 state precedence -------------------------------------------------------------------
+
+
+def test_bluetooth_off_wins_over_a_tracked_connected_looking_device(store):
+    prepare(store, [MAC1])
+    snap = make(store, [scan(at(10), rd(MAC1, 80, False, at(10)), off=True)]).poll()
+    assert snap.state is S.BLUETOOTH_OFF and snap.bluetooth_off is True
+    assert snap.tracked is not None and snap.tracked.mac == MAC1
+
+
+def test_bluetooth_off_with_nothing_tracked_is_s8(store):
+    snap = make(store, [scan(at(10), rd(MAC1, 80, False, at(10)), off=True)]).poll()
+    assert snap.state is S.BLUETOOTH_OFF and snap.tracked is None
+
+
+def test_bluetooth_off_with_tracked_device_missing_builds_it_from_the_record(store):
+    rec = LastSeen("Example Buds", 80, at(9))
+    prepare(store, [MAC1], {MAC1: rec})
+    snap = make(store, [scan(at(10), off=True)]).poll()
+    assert snap.state is S.BLUETOOTH_OFF
+    assert snap.tracked is not None and snap.tracked.name == "Example Buds"
+    assert snap.devices == ()
+
+
+def test_no_devices_known_is_s5(store):
+    snap = make(store, [scan(at(10))]).poll()
+    assert snap.state is S.NO_DEVICES and snap.devices == () and snap.tracked is None
+
+
+def test_no_devices_together_with_a_tracked_mac_is_s5(store):
+    prepare(store, [MAC1])
+    snap = make(store, [scan(at(10))]).poll()
+    assert snap.state is S.NO_DEVICES
+    assert snap.tracked is not None and snap.tracked.mac == MAC1 and snap.tracked.name == MAC1
+
+
+def test_nothing_tracked_is_s3(store):
+    ts = at(10)
+    snap = make(
+        store,
+        [scan(ts, rd(MAC1, 80, True, ts), rd(MAC2, 60, False, ts), rd(MAC3, 50, False, ts))],
+    ).poll()
+    assert snap.state is S.NOTHING_TRACKED
+    assert snap.tracked is None and len(snap.devices) == 3
+    assert snap.tracked_macs == frozenset()
+
+
+def test_tracked_device_not_found_uses_the_remembered_name(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Remembered Buds", 80, at(9))})
+    snap = make(store, [one(MAC2, 60, True, at(10))]).poll()
+    assert snap.state is S.NOT_FOUND
+    entry = snap.tracked
+    assert entry is not None
+    assert (entry.mac, entry.name, entry.battery) == (MAC1, "Remembered Buds", 80)
+    assert (entry.connected, entry.live, entry.stale, entry.tracked) == (False, False, False, True)
+    assert entry.last_seen == at(9)
+    assert [d.mac for d in snap.devices] == [MAC2]
+
+
+def test_tracked_device_not_found_without_a_record_uses_the_mac(store):
+    prepare(store, [MAC1])
+    entry = make(store, [one(MAC2, 60, True, at(10))]).poll().tracked
+    assert entry is not None
+    assert (entry.name, entry.battery, entry.last_seen) == (MAC1, None, None)
+
+
+def test_tracked_device_disconnected_is_s6(store):
+    prepare(store, [MAC1])
+    snap = make(store, [one(MAC1, 60, False, at(10))]).poll()
+    assert snap.state is S.DISCONNECTED
+    assert snap.tracked is not None and snap.tracked.live is False
+
+
+def test_connected_without_a_level_is_s2(store):
+    prepare(store, [MAC1])
+    snap = make(store, [one(MAC1, None, True, at(10))]).poll()
+    assert snap.state is S.NO_LEVEL
+    assert snap.tracked is not None and snap.tracked.battery is None and snap.tracked.live is False
+
+
+def test_live_level_is_s1(store):
+    prepare(store, [MAC1])
+    snap = make(store, [one(MAC1, 84, True, at(10))]).poll()
+    assert snap.state is S.LIVE
+    assert snap.tracked is not None and snap.tracked.battery == 84 and snap.tracked.live is True
+    assert snap.tracked in snap.devices and snap.tracked.tracked is True
+
+
+def test_state_codes_are_s1_to_s8():
+    assert [s.value for s in S] == ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
+
+
+def test_snapshot_is_immutable(store):
+    snap = make(store, [one(MAC1, 84, True, at(10))]).poll()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        snap.state = S.LIVE  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        snap.devices[0].battery = 1  # type: ignore[misc]
+    assert isinstance(snap.devices, tuple)
+
+
+# --- 5.2 memory across scans ----------------------------------------------------------------
+
+
+def test_first_poll_lists_devices_and_uses_the_scan_time(store):
+    ts = at(10)
+    svc = make(store, [scan(ts, rd(MAC1, 80, True, ts), rd(MAC2, 60, False, ts))])
+    snap = svc.poll()
+    assert len(snap.devices) == 2 and snap.updated_at == ts
+    assert svc.snapshot is snap
+
+
+def test_connected_and_disconnected_entries(store):
+    ts = at(10)
+    snap = make(store, [scan(ts, rd(MAC1, 70, True, ts), rd(MAC2, 60, False, ts))]).poll()
+    first, second = snap.devices
+    assert (first.battery, first.live, first.connected) == (70, True, True)
+    assert (second.battery, second.live, second.connected) == (60, False, False)
+
+
+def test_radio_off_returns_an_older_stored_value(store):
+    svc = make(
+        store,
+        [one(MAC1, 100, True, at(10)), scan(at(10, 1), rd(MAC1, 90, False, at(10, 1)), off=True)],
+    )
+    svc.poll()
+    entry = svc.poll().devices[0]
+    assert (entry.battery, entry.live, entry.connected) == (100, False, False)
+    assert entry.last_seen == at(10)
+
+
+def test_never_seen_connected_shows_stored_value_and_unknown_time(store):
+    entry = make(store, [one(MAC1, 60, False, at(10))]).poll().devices[0]
+    assert (entry.battery, entry.live, entry.last_seen) == (60, False, None)
+
+
+def test_disconnect_records_the_time(store):
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, False, at(10, 1))])
+    assert svc.poll().devices[0].last_seen == at(10)
+    assert svc.poll().devices[0].last_seen == at(10)
+
+
+def test_last_seen_advances_with_every_connected_scan(store):
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, True, at(10, 5))])
+    svc.poll()
+    assert svc.poll().devices[0].last_seen == at(10, 5)
+
+
+def test_memory_survives_a_device_missing_from_a_scan(store):
+    svc = make(
+        store, [one(MAC1, 80, True, at(10)), scan(at(10, 1)), one(MAC1, 70, False, at(10, 2))]
+    )
+    svc.poll()
+    svc.poll()
+    entry = svc.poll().devices[0]
+    assert (entry.battery, entry.last_seen) == (80, at(10))
+
+
+# --- 5.3 staleness --------------------------------------------------------------------------
+
+
+def test_unchanged_for_61_minutes_is_stale(store):
+    prepare(store, [MAC1])
+    scans = [one(MAC1, 70, True, at(h, m)) for h, m in [(10, 0), (10, 30), (11, 0), (11, 1)]]
+    svc = make(store, scans)
+    assert [svc.poll().state for _ in scans] == [S.LIVE, S.LIVE, S.LIVE, S.STALE]
+    assert svc.snapshot.tracked is not None and svc.snapshot.tracked.stale is True
+    assert svc.snapshot.devices[0].stale is True
+
+
+def test_stale_after_is_60_minutes():
+    assert STALE_AFTER == timedelta(minutes=60)
+
+
+def test_exactly_60_minutes_is_not_stale(store):
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, True, at(11))])
+    svc.poll()
+    assert svc.poll().devices[0].stale is False
+
+
+def test_value_change_restarts_the_count(store):
+    svc = make(
+        store,
+        [
+            one(MAC1, 70, True, at(10)),
+            one(MAC1, 60, True, at(10, 59)),
+            one(MAC1, 60, True, at(11, 30)),
+        ],
+    )
+    assert [svc.poll().devices[0].stale for _ in range(3)] == [False, False, False]
+
+
+def test_reconnect_restarts_the_count(store):
+    svc = make(
+        store,
+        [
+            one(MAC1, 70, True, at(9)),
+            one(MAC1, 70, False, at(9, 50)),
+            one(MAC1, 70, True, at(10, 30)),
+            one(MAC1, 70, True, at(11)),
+        ],
+    )
+    assert [svc.poll().devices[0].stale for _ in range(4)] == [False] * 4
+
+
+def test_clock_jump_back_is_applied_and_not_stale(store):
+    svc = make(store, [one(MAC1, 70, True, at(12)), one(MAC1, 70, True, at(11))])
+    svc.poll()
+    snap = svc.poll()
+    assert snap.updated_at == at(11)
+    assert snap.devices[0].stale is False
+
+
+def test_disconnected_and_none_values_are_never_stale(store):
+    svc = make(
+        store,
+        [
+            one(MAC1, 70, True, at(8)),
+            one(MAC1, 70, False, at(12)),
+            one(MAC2, None, True, at(8)),
+            one(MAC2, None, True, at(12)),
+        ],
+    )
+    svc.poll()
+    assert svc.poll().devices[0].stale is False
+    svc.poll()
+    assert svc.poll().devices[0].stale is False
+
+
+def test_a_gap_without_a_level_restarts_the_count(store):
+    svc = make(
+        store,
+        [
+            one(MAC1, 70, True, at(10)),
+            one(MAC1, None, True, at(10, 10)),
+            one(MAC1, 70, True, at(10, 20)),
+            one(MAC1, 70, True, at(11, 15)),
+            one(MAC1, 70, True, at(11, 21)),
+        ],
+    )
+    assert [svc.poll().devices[0].stale for _ in range(5)] == [False, False, False, False, True]
+
+
+# --- 6.1 tracking ---------------------------------------------------------------------------
+
+
+def test_track_a_disconnected_device_persists_and_gives_s6(store):
+    ts = at(10)
+    svc = make(store, [scan(ts, rd(MAC1, 80, True, ts), rd(MAC2, 60, False, ts))])
+    assert svc.poll().state is S.NOTHING_TRACKED
+    snap = svc.track(MAC2)
+    assert snap.state is S.DISCONNECTED and snap.tracked_macs == frozenset({MAC2})
+    assert snap.tracked is not None and snap.tracked.mac == MAC2
+    assert store.load().tracked == (MAC2,)
+    assert svc.snapshot is snap
+
+
+def test_selecting_another_device_replaces_the_first(store):
+    ts = at(10)
+    svc = make(store, [scan(ts, rd(MAC1, 80, True, ts), rd(MAC2, 60, False, ts))])
+    svc.poll()
+    svc.track(MAC1)
+    snap = svc.track(MAC2)
+    assert snap.tracked_macs == frozenset({MAC2})
+    assert [d.tracked for d in snap.devices] == [False, True]
+    assert store.load().tracked == (MAC2,)
+
+
+def test_no_auto_pick(store):
+    svc = make(store, [one(MAC1, 80, True, at(10))])
+    snap = run(svc, 3)
+    assert snap.state is S.NOTHING_TRACKED and snap.tracked_macs == frozenset()
+    assert store.saved == [] and not store.path.exists()
+
+
+def test_missing_device_stays_tracked_for_100_scans(store):
+    prepare(store, [MAC1])
+    svc = make(store, [one(MAC2, 60, True, at(10))])
+    snap = run(svc, 100)
+    assert snap.state is S.NOT_FOUND and snap.tracked_macs == frozenset({MAC1})
+    assert store.load().tracked == (MAC1,)
+
+
+def test_invalid_mac_is_rejected_and_nothing_changes(store):
+    prepare(store, [MAC1])
+    svc = make(store, [one(MAC1, 80, True, at(10))])
+    for bad in ["not-a-mac", "02:00:00:00:00:0a", "", None]:
+        with pytest.raises(ValueError):
+            svc.track(bad)  # type: ignore[arg-type]
+    assert svc.snapshot.tracked_macs == frozenset({MAC1})
+    assert store.saved == []
+
+
+def test_track_before_the_first_scan_returns_the_no_scan_snapshot(store):
+    snap = make(store, [one(MAC1, 80, True, at(10))]).track(MAC1)
+    assert snap.state is None and snap.devices == () and snap.tracked is None
+    assert snap.tracked_macs == frozenset({MAC1}) and snap.updated_at is None
+    assert store.load().tracked == (MAC1,)
+
+
+def test_initial_snapshot_has_no_state(store):
+    snap = make(store, [one(MAC1, 80, True, at(10))]).snapshot
+    assert (snap.state, snap.tracked, snap.devices, snap.updated_at) == (None, None, (), None)
+    assert (snap.bluetooth_off, snap.error, snap.error_since) == (False, None, None)
+
+
+def test_service_starts_with_the_stored_tracked_set(store):
+    prepare(store, [MAC2])
+    svc = make(store, [one(MAC2, 80, True, at(10))])
+    assert svc.snapshot.tracked_macs == frozenset({MAC2})
+    assert svc.poll().state is S.LIVE
+
+
+def test_several_stored_macs_use_the_first_and_warn_once(store, caplog):
+    prepare(store, [MAC2, MAC1])
+    with caplog.at_level(logging.WARNING, logger="budbattery.service"):
+        svc = make(store, [one(MAC1, 60, False, at(10)), one(MAC1, 60, False, at(10, 1))])
+        run(svc, 2)
+    assert svc.snapshot.tracked_macs == frozenset({MAC2})
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+
+# --- 6.2 persisted records ------------------------------------------------------------------
+
+RECORD_80 = LastSeen("Example Buds", 80, at(9))
+
+
+def test_restart_while_disconnected_shows_the_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    snap = make(store, [one(MAC1, 80, False, at(10))]).poll()
+    entry = snap.tracked
+    assert snap.state is S.DISCONNECTED and entry is not None
+    assert (entry.battery, entry.last_seen, entry.live) == (80, at(9), False)
+    assert store.saved == []
+
+
+def test_device_used_while_the_app_was_closed(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    entry = make(store, [one(MAC1, 40, False, at(10))]).poll().tracked
+    assert entry is not None and (entry.battery, entry.last_seen) == (40, None)
+
+
+def test_restart_while_connected_updates_the_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    snap = make(store, [one(MAC1, 75, True, at(10))]).poll()
+    assert snap.tracked is not None and (snap.tracked.battery, snap.tracked.live) == (75, True)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 75, at(10))
+
+
+def test_five_polls_with_an_unchanged_value_cause_no_save(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    svc = make(store, [one(MAC1, 70, True, at(10, m)) for m in range(5)])
+    run(svc, 5)
+    assert store.saved == []
+
+
+def test_a_first_value_without_a_record_is_saved_once(store):
+    prepare(store, [MAC1])
+    svc = make(store, [one(MAC1, 70, True, at(10, m)) for m in range(5)])
+    run(svc, 5)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 70, at(10))
+
+
+def test_a_value_change_saves_the_new_value_and_time(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 60, True, at(10, 30))])
+    run(svc, 2)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 60, at(10, 30))
+
+
+def test_a_disconnect_saves_once_with_the_last_connected_time(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    svc = make(
+        store,
+        [
+            one(MAC1, 70, True, at(10)),
+            one(MAC1, 70, True, at(10, 5)),
+            one(MAC1, 70, False, at(10, 6)),
+            one(MAC1, 70, False, at(10, 7)),
+        ],
+    )
+    run(svc, 4)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 70, at(10, 5))
+
+
+def test_close_saves_the_current_last_seen_time(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, True, at(10, 5))])
+    run(svc, 2)
+    assert store.saved == []
+    svc.close()
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 70, at(10, 5))
+
+
+def test_close_with_nothing_tracked_writes_nothing(store):
+    make(store, [one(MAC1, 70, True, at(10))]).close()
+    assert store.saved == [] and not store.path.exists()
+
+
+def test_other_devices_changes_do_not_save(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    ts = at(10)
+    svc = make(store, [scan(ts, rd(MAC1, 70, True, ts), rd(MAC2, 50, True, ts))])
+    svc.poll()
+    svc2 = make(store, [one(MAC2, 50, True, at(10)), one(MAC2, 40, False, at(10, 1))])
+    run(svc2, 2)
+    assert store.saved == []
+
+
+def test_track_saves_the_record_from_memory(store):
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, False, at(10, 1))])
+    run(svc, 2)
+    svc.track(MAC1)
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 70, at(10))
+
+
+def test_tracking_another_device_drops_the_old_record_and_writes_a_name_only_one(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, 80, False, at(10))])
+    svc.poll()
+    svc.track(MAC2)
+    assert dict(store.load().last_seen) == {MAC2: LastSeen(MAC2)}
+
+
+def test_a_failing_save_does_not_stop_the_service(store, monkeypatch):
+    monkeypatch.setattr(ConfigStore, "save", lambda self, config: False)
+    svc = make(store, [one(MAC1, 70, True, at(10))])
+    assert svc.track(MAC1).tracked_macs == frozenset({MAC1})
+    assert svc.poll().state is S.LIVE
+
+
+# --- 9.x code-review fixes ------------------------------------------------------------------
+
+
+def test_track_while_disconnected_keeps_the_name_across_a_restart(store):
+    svc = make(store, [one(MAC1, 60, False, at(10))])
+    svc.poll()
+    svc.track(MAC1)
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds")
+    restarted = make(store, [one(MAC2, 50, True, at(11))])
+    snap = restarted.poll()
+    assert snap.state is S.NOT_FOUND
+    assert snap.tracked is not None and snap.tracked.name == "Example Buds"
+    assert snap.tracked.battery is None and snap.tracked.last_seen is None
+
+
+def test_track_with_nothing_known_uses_the_mac_as_name(store):
+    make(store, [one(MAC2, 50, True, at(10))]).track(MAC1)
+    assert store.load().last_seen[MAC1] == LastSeen(MAC1)
+
+
+def test_outdated_record_is_replaced_by_a_name_only_one_at_the_next_save(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, 40, False, at(10)), one(MAC1, 40, False, at(10, 1))])
+    run(svc, 2)
+    assert store.saved == []
+    svc.close()
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds")
+
+
+def test_s7_in_the_same_session_shows_memory_after_a_rejected_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(
+        store,
+        [scan(at(10), rd(MAC1, 40, False, at(10), "Renamed Buds")), one(MAC2, 50, True, at(10, 1))],
+    )
+    svc.poll()
+    snap = svc.poll()
+    assert snap.state is S.NOT_FOUND
+    entry = snap.tracked
+    assert entry is not None and entry.name == "Renamed Buds"
+    # the stored 40% shown in S6, with no time; not the rejected 80% at 09:00
+    assert (entry.battery, entry.last_seen) == (40, None)
+
+
+def test_s7_in_the_same_session_shows_memory_value_and_time(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(
+        store,
+        [scan(at(10), rd(MAC1, 70, True, at(10), "Renamed Buds")), one(MAC2, 50, True, at(10, 1))],
+    )
+    svc.poll()
+    snap = svc.poll()
+    assert snap.state is S.NOT_FOUND
+    entry = snap.tracked
+    assert entry is not None and (entry.name, entry.battery, entry.last_seen) == (
+        "Renamed Buds",
+        70,
+        at(10),
+    )
+
+
+def test_tracking_the_tracked_device_again_before_the_first_scan(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, 80, False, at(10))])
+    svc.track(MAC1)
+    snap = svc.poll()
+    entry = snap.tracked
+    assert entry is not None and (entry.battery, entry.last_seen) == (80, at(9))
+
+
+def test_missing_after_an_outdated_record_was_rejected(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, 40, False, at(10)), one(MAC2, 50, True, at(10, 1))])
+    snap = svc.poll()
+    entry = snap.tracked
+    assert snap.state is S.DISCONNECTED
+    assert entry is not None and (entry.battery, entry.last_seen) == (40, None)
+    snap = svc.poll()
+    entry = snap.tracked
+    assert snap.state is S.NOT_FOUND
+    assert entry is not None and (entry.battery, entry.last_seen) == (40, None)
+
+
+def test_restart_connected_without_a_level_does_not_use_the_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, None, True, at(10)), one(MAC1, 40, False, at(10, 1))])
+    first = svc.poll()
+    assert first.state is S.NO_LEVEL and store.saved == []
+    entry = svc.poll().tracked
+    assert entry is not None and (entry.battery, entry.last_seen) == (40, None)
+    assert not any(
+        r.battery == 80 and r.seen_at != RECORD_80.seen_at
+        for c in store.saved
+        for r in c.last_seen.values()
+    )
+
+
+def test_outdated_record_is_name_only_after_connected_without_a_level_then_disconnect(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, None, True, at(10)), one(MAC1, 40, False, at(10, 1))])
+    run(svc, 2)
+    assert len(store.saved) == 1
+    data = json.loads(store.path.read_text("utf-8"))
+    assert data["last_seen"][MAC1] == {"name": "Example Buds", "battery": None, "seen_at": None}
+    restarted = make(store, [one(MAC2, 50, True, at(11))])
+    snap = restarted.poll()
+    assert snap.state is S.NOT_FOUND
+    assert snap.tracked is not None
+    assert (snap.tracked.name, snap.tracked.battery) == ("Example Buds", None)
+
+
+def test_connected_without_a_level_does_not_advance_last_seen(store):
+    scans = [one(MAC1, 70, True, at(10))]
+    scans += [one(MAC1, None, True, at(h)) for h in (11, 12, 13)]
+    scans.append(one(MAC1, 70, False, at(13, 1)))
+    svc = make(store, scans)
+    snaps = [svc.poll() for _ in scans]
+    entry = snaps[-1].devices[0]
+    assert (entry.battery, entry.last_seen) == (70, at(10))
+    assert snaps[2].devices[0].last_seen == at(10)
+
+
+def test_a_device_leaving_the_scan_and_returning_is_not_stale(store):
+    prepare(store, [MAC1])
+    svc = make(
+        store,
+        [one(MAC1, 70, True, at(9)), scan(at(9, 30)), scan(at(10)), one(MAC1, 70, True, at(10, 30))]
+        + [one(MAC1, 70, True, at(10, 31))],
+    )
+    snaps = [svc.poll() for _ in range(5)]
+    assert snaps[3].devices[0].stale is False and snaps[4].devices[0].stale is False
+    assert snaps[4].state is S.LIVE
+
+
+def test_the_tracked_device_leaving_the_scan_while_connected_is_saved(store):
+    prepare(store, [MAC1], {MAC1: LastSeen("Example Buds", 70, at(9))})
+    svc = make(store, [one(MAC1, 70, True, at(10)), scan(at(10, 1)), scan(at(10, 2))])
+    run(svc, 3)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds", 70, at(10))
+
+
+def test_an_untracked_device_leaving_the_scan_does_not_save(store):
+    svc = make(store, [one(MAC1, 70, True, at(10)), scan(at(10, 1))])
+    run(svc, 2)
+    assert store.saved == []
+
+
+class GatedBackend:
+    """Hands out scans in the order read() is called; each read waits for its own event."""
+
+    def __init__(self, scans):
+        self.scans = list(scans)
+        self.gates = [threading.Event() for _ in scans]
+        self.started = [threading.Event() for _ in scans]
+        self._next = 0
+        self._guard = threading.Lock()
+
+    def read(self):
+        with self._guard:
+            i = self._next
+            self._next += 1
+        self.started[i].set()
+        assert self.gates[i].wait(5), "gate never opened"
+        return self.scans[i]
+
+
+def test_clock_set_back_keeps_the_service_updating(store):
+    prepare(store, [MAC1])
+    svc = make(
+        store,
+        [one(MAC1, 70, True, at(12)), one(MAC1, 60, True, at(11)), one(MAC1, 50, True, at(11, 1))],
+    )
+    svc.poll()
+    snap = svc.poll()
+    assert snap.state is S.LIVE and snap.updated_at == at(11)
+    assert snap.tracked is not None and (snap.tracked.battery, snap.tracked.stale) == (60, False)
+    assert svc.poll().devices[0].battery == 50
+
+
+def test_a_poll_that_started_earlier_and_finishes_later_is_ignored(store, caplog):
+    # The earlier poll's scan carries the LATER timestamp: order comes from the poll number.
+    earlier_poll = Scan((rd(MAC1, 80, True, at(10, 5)),), False, at(10, 5))
+    later_poll = Scan((rd(MAC1, 70, True, at(10, 1)),), False, at(10, 1))
+    backend = GatedBackend([earlier_poll, later_poll])
+    svc = DeviceService(backend, store)
+    results: dict[str, Snapshot] = {}
+    t1 = threading.Thread(target=lambda: results.update(old=svc.poll()), daemon=True)
+    t1.start()
+    assert backend.started[0].wait(5)
+    t2 = threading.Thread(target=lambda: results.update(new=svc.poll()), daemon=True)
+    t2.start()
+    assert backend.started[1].wait(5)
+    backend.gates[1].set()
+    t2.join(5)
+    with caplog.at_level(logging.DEBUG, logger="budbattery.service"):
+        backend.gates[0].set()
+        t1.join(5)
+    assert not t1.is_alive() and not t2.is_alive()
+    assert results["old"] == results["new"]
+    assert svc.snapshot.updated_at == at(10, 1) and svc.snapshot.devices[0].battery == 70
+    assert any("ignoring poll" in r.getMessage() for r in caplog.records)
+
+
+class FailingGate:
+    """Two gated reads: the first read is poll A, the second is poll B."""
+
+    def __init__(self, first, second):
+        self.results = [first, second]
+        self.started = [threading.Event(), threading.Event()]
+        self.gates = [threading.Event(), threading.Event()]
+        self._n = 0
+        self._guard = threading.Lock()
+
+    def read(self):
+        with self._guard:
+            i = self._n
+            self._n += 1
+        self.started[i].set()
+        assert self.gates[i].wait(5)
+        item = self.results[i]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def _overlap(store, first, second):
+    backend = FailingGate(first, second)
+    svc = DeviceService(backend, store, ticking_clock())
+    out: dict[str, Snapshot] = {}
+    a = threading.Thread(target=lambda: out.update(a=svc.poll()), daemon=True)
+    a.start()
+    assert backend.started[0].wait(5)
+    b = threading.Thread(target=lambda: out.update(b=svc.poll()), daemon=True)
+    b.start()
+    assert backend.started[1].wait(5)
+    return svc, backend, a, b, out
+
+
+def test_older_poll_fails_late_without_an_error(store, caplog):
+    good = one(MAC1, 70, True, at(10))
+    svc, backend, a, b, out = _overlap(store, BackendError("late"), good)
+    backend.gates[1].set()
+    b.join(5)
+    with caplog.at_level(logging.DEBUG, logger="budbattery.service"):
+        backend.gates[0].set()
+        a.join(5)
+    assert not a.is_alive() and not b.is_alive()
+    assert svc.snapshot.error is None and svc.snapshot.updated_at == at(10)
+    assert out["a"] == out["b"]
+    assert not [r for r in caplog.records if r.levelno >= logging.INFO]
+
+
+def test_older_poll_succeeding_late_does_not_clear_a_newer_error(store):
+    good = one(MAC1, 70, True, at(10))
+    svc, backend, a, b, out = _overlap(store, good, BackendError("newer"))
+    backend.gates[1].set()
+    b.join(5)
+    assert svc.snapshot.error == "newer"
+    backend.gates[0].set()
+    a.join(5)
+    assert not a.is_alive() and not b.is_alive()
+    assert svc.snapshot.error == "newer" and svc.snapshot.state is None
+
+
+def test_a_failed_poll_does_not_block_a_later_one(store):
+    good = one(MAC1, 70, True, at(10))
+    svc = DeviceService(ScriptedBackend(BackendError("x"), good), store, ticking_clock())
+    svc.poll()
+    assert svc.poll().state is S.NOTHING_TRACKED
+
+
+def test_a_scan_with_an_equal_timestamp_is_applied(store):
+    svc = make(store, [one(MAC1, 80, True, at(10)), one(MAC1, 70, True, at(10))])
+    svc.poll()
+    assert svc.poll().devices[0].battery == 70
+
+
+def test_s7_after_a_scan_without_a_level_matches_the_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(store, [one(MAC1, None, True, at(10)), one(MAC2, 50, True, at(10, 1))])
+    svc.poll()
+    snap = svc.poll()
+    entry = snap.tracked
+    assert snap.state is S.NOT_FOUND and entry is not None
+    assert (entry.name, entry.battery, entry.last_seen) == ("Example Buds", 80, at(9))
+
+
+def test_name_change_is_saved(store):
+    svc = make(store, [one(MAC1, 60, False, at(10)), one(MAC1, 60, False, at(10, 1))])
+    svc.track(MAC1)
+    assert store.load().last_seen[MAC1] == LastSeen(MAC1)
+    store.saved.clear()
+    run(svc, 2)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds")
+
+
+def test_a_rename_in_windows_is_saved_once(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    scans = [scan(at(10, m), rd(MAC1, 80, False, at(10, m), "Renamed Buds")) for m in range(3)]
+    run(make(store, scans), 3)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Renamed Buds", 80, at(9))
+
+
+def test_a_tracked_device_without_any_record_gets_one(store):
+    prepare(store, [MAC1])
+    run(make(store, [one(MAC1, 60, False, at(10)), one(MAC1, 60, False, at(10, 1))]), 2)
+    assert len(store.saved) == 1
+    assert store.load().last_seen[MAC1] == LastSeen("Example Buds")
+
+
+def test_cold_start_with_bluetooth_off_does_not_reject_the_record(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(
+        store,
+        [
+            scan(at(10), rd(MAC1, 90, False, at(10)), off=True),
+            one(MAC1, 80, False, at(10, 1)),
+        ],
+    )
+    first = svc.poll()
+    assert first.state is S.BLUETOOTH_OFF and store.saved == []
+    svc.close()
+    assert store.load().last_seen[MAC1] == RECORD_80
+    entry = svc.poll().tracked
+    assert entry is not None and (entry.battery, entry.last_seen) == (80, at(9))
+
+
+def test_seeding_runs_once_per_session(store):
+    prepare(store, [MAC1], {MAC1: RECORD_80})
+    svc = make(
+        store,
+        [
+            one(MAC1, 80, False, at(10)),
+            one(MAC1, 70, True, at(10, 1)),
+            one(MAC1, 80, False, at(10, 2)),
+        ],
+    )
+    snaps = [svc.poll() for _ in range(3)]
+    assert snaps[0].tracked.last_seen == at(9)
+    assert snaps[2].tracked.battery == 70 and snaps[2].tracked.last_seen == at(10, 1)
+
+
+# --- 7.1 backend errors ---------------------------------------------------------------------
+
+
+class ScriptedBackend:
+    """Returns scans or raises exceptions from a list; repeats the last item."""
+
+    def __init__(self, *items):
+        self._items = list(items)
+
+    def read(self):
+        item = self._items.pop(0) if len(self._items) > 1 else self._items[0]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def ticking_clock():
+    times = iter(at(12, m) for m in range(60))
+    return lambda: next(times)
+
+
+def test_nothing_scanned_yet_keeps_no_state_and_records_the_error(store):
+    svc = DeviceService(ScriptedBackend(BackendError("no enumerator")), store, ticking_clock())
+    snap = svc.poll()
+    assert snap.state is None and snap.devices == () and snap.updated_at is None
+    assert snap.error == "no enumerator" and snap.error_since == at(12, 0)
+
+
+def test_error_after_a_good_scan_keeps_the_previous_snapshot(store):
+    prepare(store, [MAC1])
+    good = one(MAC1, 84, True, at(10))
+    svc = DeviceService(ScriptedBackend(good, BackendError("boom")), store, ticking_clock())
+    before = svc.poll()
+    after = svc.poll()
+    assert after.state is S.LIVE and after.devices == before.devices
+    assert after.updated_at == at(10) and after.error == "boom" and after.error_since == at(12, 0)
+    assert before.error is None
+
+
+def test_three_failures_log_one_warning_and_one_recovery(store, caplog):
+    good = one(MAC1, 84, True, at(10))
+    err = BackendError("boom")
+    svc = DeviceService(ScriptedBackend(good, err, err, err, good), store, ticking_clock())
+    with caplog.at_level(logging.DEBUG, logger="budbattery.service"):
+        snaps = [svc.poll() for _ in range(5)]
+    assert [s.error for s in snaps] == [None, "boom", "boom", "boom", None]
+    assert [s.error_since for s in snaps] == [None] + [at(12, 0)] * 3 + [None]
+    records = [r for r in caplog.records if r.name == "budbattery.service"]
+    assert len([r for r in records if r.levelno == logging.WARNING]) == 1
+    assert len([r for r in records if "recovered" in r.getMessage()]) == 1
+    assert len([r for r in records if "failed again" in r.getMessage()]) == 2
+
+
+def test_a_second_streak_logs_a_new_warning(store, caplog):
+    good = one(MAC1, 84, True, at(10))
+    err = BackendError("boom")
+    svc = DeviceService(ScriptedBackend(err, good, err), store, ticking_clock())
+    with caplog.at_level(logging.WARNING, logger="budbattery.service"):
+        snaps = [svc.poll() for _ in range(3)]
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 2
+    assert snaps[2].error_since == at(12, 1)
+
+
+def test_state_transitions_are_logged_at_info(store, caplog):
+    prepare(store, [MAC1])
+    svc = make(store, [one(MAC1, 70, True, at(10)), one(MAC1, 70, False, at(10, 1))])
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        run(svc, 3)
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == ["tracked state None -> S1", "tracked state S1 -> S6"]
+
+
+def test_other_exceptions_propagate(store):
+    svc = DeviceService(ScriptedBackend(RuntimeError("bug")), store)
+    with pytest.raises(RuntimeError):
+        svc.poll()
+    assert svc.snapshot.error is None
+
+
+# --- 7.2 concurrency ------------------------------------------------------------------------
+
+
+class BlockingBackend:
+    def __init__(self, result: Scan) -> None:
+        self.result = result
+        self.entered = threading.Event()
+        self.release = threading.Event()
+
+    def read(self) -> Scan:
+        self.entered.set()
+        assert self.release.wait(5), "test never released read()"
+        return self.result
+
+
+def test_track_does_not_wait_for_a_running_scan(store):
+    ts = at(10)
+    backend = BlockingBackend(scan(ts, rd(MAC1, 80, True, ts), rd(MAC2, 60, False, ts)))
+    svc = DeviceService(backend, store)
+    results: dict[str, object] = {}
+    poller = threading.Thread(target=lambda: results.update(poll=svc.poll()), daemon=True)
+    poller.start()
+    assert backend.entered.wait(5)
+
+    tracker = threading.Thread(target=lambda: results.update(track=svc.track(MAC2)), daemon=True)
+    tracker.start()
+    tracker.join(5)
+    try:
+        assert not tracker.is_alive(), "track() waited for read()"
+        assert results["track"].state is None  # no scan has finished yet
+    finally:
+        backend.release.set()
+    poller.join(5)
+    assert not poller.is_alive()
+    after = results["poll"]
+    assert after.state is S.DISCONNECTED and after.tracked.mac == MAC2
+    assert after.tracked_macs == frozenset({MAC2})
+    assert store.load().tracked == (MAC2,)
+
+
+def test_close_and_poll_from_two_threads_do_not_raise(store):
+    prepare(store, [MAC1])
+    svc = make(store, [one(MAC1, 80 - i, True, at(10, i)) for i in range(30)])
+    errors: list[BaseException] = []
+
+    def hammer(fn):
+        try:
+            for _ in range(40):
+                fn()
+        except BaseException as exc:  # noqa: BLE001 - collected and asserted below
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=hammer, args=(f,), daemon=True) for f in (svc.poll, svc.close)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert not any(t.is_alive() for t in threads)
+    assert errors == []
+
+
+# --- 7.3 runtime constraints ----------------------------------------------------------------
+
+
+def test_service_and_config_import_no_qt():
+    code = (
+        "import sys\n"
+        "import budbattery.service, budbattery.config\n"
+        "bad = sorted(m for m in sys.modules if m.split('.')[0].startswith(('PySide', 'Qt')))\n"
+        "assert not bad, bad\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_pyproject_still_has_no_runtime_dependencies():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    assert data["project"]["dependencies"] == []
+
+
+def test_service_with_a_locked_config_tracks_in_memory_and_leaves_the_file(tmp_path, monkeypatch):
+    path = tmp_path / "budbattery" / "config.json"
+    path.parent.mkdir()
+    path.write_text('{"tracked": ["02:00:00:00:00:01"]}', encoding="utf-8")
+    before = path.read_bytes()
+    real = Path.read_text
+
+    def locked(self, *args, **kwargs):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    store = ConfigStore(path)
+    svc = DeviceService(FakeBackend([one(MAC2, 60, False, at(10))]), store)
+    monkeypatch.setattr(Path, "read_text", real)
+    snap = svc.track(MAC2)
+    assert snap.tracked_macs == frozenset({MAC2})
+    assert svc.poll().state is S.DISCONNECTED
+    assert path.read_bytes() == before

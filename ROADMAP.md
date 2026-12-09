@@ -5,7 +5,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 ## Status
 
 - `01-backend-spike`: implemented and archived (`openspec/changes/archive/2026-12-09-01-backend-spike/`); PR #3 merged; findings approved by the owner on 2026-12-09. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Main spec: `openspec/specs/bluetooth-device-probe/`. `00` design and licence work can run in parallel; its Qt spike is unblocked (01's pyproject is on main).
-- `02-backend-model`: implemented and archived (`openspec/changes/archive/2026-12-09-02-backend-model/`); PR #4 open. Adds `Reading`, `Scan`, `Backend`, `CfgmgrBackend` and `FakeBackend`. The owner validated the battery-node rule on 2026-12-09 (`openspec/changes/archive/2026-12-09-02-backend-model/validation.md`); ADR 0018 records the contract and the rules. Main specs: `openspec/specs/battery-backend/` (new) and `bluetooth-device-probe` (ranking). Next: merge PR #4; then `03-device-service`. Carry-over for 03: keep the last value seen per device across scans (a scan with the radio off can return an older stored value).
+- `02-backend-model`: implemented and archived (`openspec/changes/archive/2026-12-09-02-backend-model/`); PR #4 merged on 2026-12-09. Adds `Reading`, `Scan`, `Backend`, `CfgmgrBackend` and `FakeBackend`. The owner validated the battery-node rule on 2026-12-09 (`openspec/changes/archive/2026-12-09-02-backend-model/validation.md`); ADR 0018 records the contract and the rules. Main specs: `openspec/specs/battery-backend/` (new) and `bluetooth-device-probe` (ranking). Carry-over for 03: keep the last value seen per device across scans (a scan with the radio off can return an older stored value).
+- `03-device-service`: implemented and archived (`openspec/changes/archive/2026-12-09-03-device-service/`); PR #5 open. Adds the Qt-free `DeviceService` (states S1–S8, per-device memory, persisted last-seen record) and `ConfigStore` (`%APPDATA%\budbattery\config.json`); ADR 0019. Validated against the real backend on 2026-12-09 (`validation.md` in the archive). Main specs: `openspec/specs/device-service/` and `openspec/specs/app-config/` (both new). Next: merge PR #5; then change 00 (owner, 2026-12-09).
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
@@ -21,6 +22,9 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - Real MACs/names from the owner's machine must not be committed.
 - Every shipped asset needs a recorded open licence (`assets/LICENSES.md`).
 - 00's Qt spike is blocked until 01's `pyproject.toml` is on main.
+- The persisted last-seen time lags after a crash while the tracked device is connected (it is written only on value changes, disconnects, tracking and `close()`; ADR 0019). Change 04 must call `close()` on quit and session end.
+- `DeviceService` saves `config.json` (with `fsync`) while holding its lock, so a UI-thread `snapshot` read can wait for the disk. Change 04 must read snapshots from the emitted signal, not the property, or move saves out of the lock (03 fourth review, finding 9).
+- The config file has a single writer only once change 04's single-instance check exists; until then the last write wins (atomic replace prevents corruption only).
 
 ## Decisions so far
 
@@ -59,8 +63,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 | # | Change | Scope | Depends on |
 |---|---|---|---|
-| 03 | `device-service` | `service.py`: polling, latest state per device, Qt signals, staleness hint, persisted tracked MAC set (`config.py`; empty means nothing tracked), publishes S1–S8. | 02 |
-| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip. Fake backend first, then real. | 03, 00 |
+| 03 | `device-service` | `service.py`: latest state per device across scans, staleness (60 min), last-seen value and time, persisted tracked MAC set and tracked devices' last-seen records (`config.py`, JSON; empty means nothing tracked), publishes S1–S8 as immutable snapshots. Qt-free (ADR 0019). | 02 |
+| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip; QTimer polling and worker thread calling the service, Qt signal bridge for its snapshots, logging setup incl. de-duplicating the backend conflict warning, `close()` on quit and session end (ADR 0019). Fake backend first, then real. | 03, 00 |
 | 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. | 04, 00 |
 | 06 | `device-selection` | Adds only the "Track this device" selector to the popup list; persistence sits in 03. Missing tracked device shown as not found. Tray follows the tracked device. | 05 |
 
