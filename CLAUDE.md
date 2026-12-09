@@ -34,14 +34,22 @@ Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, aler
 ```
 
 ```python
-@dataclass
+@dataclass(frozen=True)
 class Reading:
-    mac: str
+    mac: str                 # "AA:BB:CC:DD:EE:FF"
     name: str
-    battery: int | None
+    battery: int | None      # live only if connected; otherwise the last value Windows stored
     connected: bool
+    timestamp: datetime      # UTC, equal to the Scan's
+
+@dataclass(frozen=True)
+class Scan:                  # what Backend.read() returns (ADR 0018)
+    readings: tuple[Reading, ...]
+    bluetooth_off: bool      # Bluetooth nodes known, none present (S8)
     timestamp: datetime
 ```
+
+`Backend.read()` raises `BackendError` when nothing can be read; it never returns an empty scan in that case. `backend/fake.py` (`FakeBackend`) replays scripted scans for tests and UI work.
 
 Planned layout (create files only when a change needs them, YAGNI):
 
@@ -73,7 +81,12 @@ tests/
 - Windows keeps the last battery value after disconnect, so a separate "connected" check is required. Only show a live value when connected; otherwise "Disconnected · Last seen 3 h ago: 90%".
   - Method (ADR 0017, verified on Windows 10 in change 01): property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the Bluetooth device node, read through `cfgmgr32`. It is undocumented, so Windows 11 is unverified.
   - WinRT `BluetoothDevice.ConnectionStatus` (`winrt-Windows.Devices.Bluetooth`, `winrt-Windows.Devices.Enumeration`) is an optional cross-check and fallback, not a runtime requirement. Node `present` is not a connected signal. Bluetooth off: all nodes not present, WinRT HRESULT `0x800710DF`; never match localised message text.
-- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. The two headset entries seen in change 01 are one physical device that was renamed: one MAC, several nodes under different parent tokens, some stale and disagreeing (hands-free 90%, BLE 70%). The connected check is essential, and the battery value must not be read from "the first node" or by a fixed transport preference (Microsoft does not document one). Proposed rule, to be validated in change 02: use a battery-bearing node that shares a parent token with a node whose connected flag is true; log every candidate (ADR 0017).
+- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. The two headset entries seen in change 01 are one physical device that was renamed: one MAC, several nodes under different parent tokens, some stale and disagreeing (hands-free 90%, BLE 70%). The connected check is essential, and the battery value must not be read from "the first node" or by a fixed transport preference (Microsoft does not document one). Rule (validated in change 02, ADR 0018):
+  - While connected, use only a battery-bearing node that is connected or shares a parent token with a connected node of the same MAC. Present nodes come first, then the lower value. If none qualifies, the battery is `None` (S2).
+  - While disconnected, report the last stored value (present node first) as not live.
+  - The name comes from the device-level node (`…\Dev_…`), not a service node.
+  - Every candidate is logged at debug level.
+  - A parent token identifies the local radio's enumeration instance, so tokens are compared only within one MAC.
 - **Charging state is not tracked.** Earbuds disconnect in the case, so charging cannot be observed. No charging UI, no "fully charged" or "charging ended" rules or events. Change 01 dumped all node properties connected and in the case: no charging flag observed (ADR 0008); only a reliable flag would justify a separate change.
 - Pitfalls: show "Battery data may be outdated" when a connected device's value is stale for long (the old claim that A2DP-only connections do not update the value was not confirmed: the value updated during game audio in change 01); earbuds often report in 10% steps (smooth the time-left estimate); no admin rights needed.
 

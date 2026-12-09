@@ -32,7 +32,7 @@ def _snap(battery=84, connected=True, winrt="connected", extra_nodes=()):
 def test_render_field_order_and_percent_format():
     text = probe.render(_snap())
     lines = [ln.strip() for ln in text.splitlines()]
-    assert lines[0] == "Synthetic Buds Hands-Free  [02:00:00:00:00:01]"
+    assert lines[0] == "Synthetic Buds  [02:00:00:00:00:01]"
     assert "battery: 84% (node: " + HF + ")" in lines
     order = [
         lines.index("battery: 84% (node: " + HF + ")"),
@@ -395,3 +395,21 @@ def test_generic_or_short_names_are_not_redacted_and_names_need_word_boundaries(
     r.learn_names(["Audio", "Bu", "Synth Buds"])
     out = r.redact("Audio Bu Synth Buds Synth Budsy battery")
     assert out.startswith("Audio Bu Device 1 ") and "Synth Budsy" in out
+
+
+def test_two_nodes_on_the_connected_transport_disagree():
+    connected = Node(DEV, True, connected_value=True)
+    hf_90 = Node(HF, True, name="X", battery_value=90)
+    hf_80 = Node(HF.replace("_C00000000", "_C00000001"), True, name="X", battery_value=80)
+    text = probe.render(probe.collect([connected, hf_90, hf_80], with_winrt=False))
+    assert "battery: 80%" in text
+    assert "battery also on: 90%" in text
+
+
+def test_headline_shows_the_device_node_name_not_the_battery_node_name():
+    nodes = [
+        Node(DEV, True, name="Example Buds", connected_value=True),
+        Node(HF, True, name="Example Buds Hands-Free AG", battery_value=80),
+    ]
+    text = probe.render(probe.collect(nodes, with_winrt=False))
+    assert text.splitlines()[0].strip().startswith("Example Buds  [")

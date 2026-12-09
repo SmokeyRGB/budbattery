@@ -4,14 +4,15 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 ## Status
 
-- `01-backend-spike`: implemented and archived (`openspec/changes/archive/2026-12-09-01-backend-spike/`); PR #3 open, findings approved by the owner on 2026-12-09. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Main spec: `openspec/specs/bluetooth-device-probe/`. Next: merge PR #3; `00` design and licence work in parallel, its Qt spike once 01's pyproject is on main.
+- `01-backend-spike`: implemented and archived (`openspec/changes/archive/2026-12-09-01-backend-spike/`); PR #3 merged; findings approved by the owner on 2026-12-09. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Main spec: `openspec/specs/bluetooth-device-probe/`. `00` design and licence work can run in parallel; its Qt spike is unblocked (01's pyproject is on main).
+- `02-backend-model`: implemented and archived (`openspec/changes/archive/2026-12-09-02-backend-model/`); PR #4 open. Adds `Reading`, `Scan`, `Backend`, `CfgmgrBackend` and `FakeBackend`. The owner validated the battery-node rule on 2026-12-09 (`openspec/changes/archive/2026-12-09-02-backend-model/validation.md`); ADR 0018 records the contract and the rules. Main specs: `openspec/specs/battery-backend/` (new) and `bluetooth-device-probe` (ranking). Next: merge PR #4; then `03-device-service`. Carry-over for 03: keep the last value seen per device across scans (a scan with the radio off can return an older stored value).
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
 
 - The "connected" property `{83DA6326-...} 15` is undocumented. Verified on Windows 10 only (one machine, one connected device); **Windows 11 is unverified**. WinRT is the fallback.
 - Previously connected devices keep stale battery values, and Windows Settings shows them too. The connected check (0017) is what keeps them from being shown as live.
-- One MAC can have several nodes with conflicting battery values (renamed or re-paired devices, BLE leftovers). No documented transport preference; the node rule in ADR 0017 is Proposed and must be validated in 02 on more devices (log all candidates).
+- One MAC can have several nodes with conflicting battery values (renamed or re-paired devices, BLE leftovers). No documented transport preference. The node rule (ADR 0018) was validated in 02 on two headsets. Still unverified: a device whose BLE link is the connected one, and two disagreeing nodes on the connected token (tie-break: lower value, warning logged).
 - Stale values on connected devices: the "A2DP-only does not update" claim was not confirmed (value updated during game audio). The UI still shows "Battery data may be outdated" for values unchanged for long.
 - Tray icon legibility: Windows shows 16 px icons at 100% scaling; the mock's 32 px tile design will not read at that size. Decided in 00 with real renders.
 - The owner's machine is Windows 10: no Mica/acrylic/Win11 DWM features anywhere.
@@ -88,6 +89,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - `event-based-updates`: `CM_Register_Notification` instead of polling.
 - `ble-backend`: `bleak`, Battery Service 0x2A19, for devices without HFP.
 - `charging-state`: only if the spike finds a reliable flag.
+- `missing-enumerator-tolerance` (found by the change 02 code review, 2026-12-09): `list_bluetooth_instance_ids` asks for each of `BTHENUM`, `BTHHFENUM`, `BTHLE`, `BTHLEDEVICE`. If Windows returns an error for an enumerator that does not exist on a machine (e.g. no BLE radio), every scan fails with `BackendError`. Unverified: needs the CONFIGRET Windows returns for an unknown enumerator, from a machine without one. Fix: treat that code as an empty list. Should land before packaging (11).
 
 ## Resolved on 2026-12-08
 
@@ -101,5 +103,5 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 1. How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.
 2. Which tone is the default for the 15% rule? Suggestion: the first chime.
-3. ~~Does the connected property work?~~ Answered by change 01 on Windows 10: yes (ADR 0017). Still open: Windows 11, other headsets, and the battery-node rule (change 02).
+3. ~~Does the connected property work?~~ Answered by change 01 on Windows 10: yes (ADR 0017). The battery-node rule was validated in change 02 on two headsets (ADR 0018). Still open: Windows 11, BLE-connected devices.
 4. Which exact fonts/icons ship (three font families or fewer)? Decided in change 00 once licences are recorded.

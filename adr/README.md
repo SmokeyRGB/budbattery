@@ -7,7 +7,7 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Partially superseded by 0015 |
-| [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted |
+| [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted; return type partially superseded by 0018 |
 | [0003](0003-cfgmgr32-backend.md) | Read battery via ctypes + cfgmgr32, not PowerShell | Accepted |
 | [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted; method partially superseded by 0017 |
 | [0005](0005-single-tracked-device.md) | MVP tracks exactly one device | Accepted |
@@ -22,4 +22,5 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
 | [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
 | [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted |
-| [0017](0017-connected-check-method.md) | Connected check reads node property `{83DA…} 15`; WinRT is a cross-check; battery-node rule Proposed | Accepted (battery-node rule Proposed) |
+| [0017](0017-connected-check-method.md) | Connected check reads node property `{83DA…} 15`; WinRT is a cross-check; battery-node rule settled in 0018 | Accepted (battery-node rule settled in 0018) |
+| [0018](0018-backend-scan-contract.md) | Backend returns a `Scan` (readings + Bluetooth-off); battery and name rules per device | Accepted |
