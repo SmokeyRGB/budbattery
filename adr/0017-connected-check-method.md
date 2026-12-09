@@ -1,6 +1,6 @@
 # 0017: Connected check uses the node property; WinRT is a cross-check
 
-Status: Accepted (2026-12-09). The battery-node rule (last section) is Proposed until change 02 validates it.
+Status: Accepted (2026-12-09). The battery-node rule (last section) was validated in change 02 on 2026-12-09 and is settled in [0018](0018-backend-scan-contract.md).
 
 ## Context
 Change 01 ran the probe on the owner's Windows 10 machine (build 19045, 7 known devices, 117 nodes). Evidence is in `openspec/changes/archive/2026-12-09-01-backend-spike/findings.md`.
@@ -27,7 +27,9 @@ Change 01 ran the probe on the owner's Windows 10 machine (build 19045, 7 known 
 - ADR 0004 had its factual context (one renamed device, not two) and its method line corrected in place, not rewritten as a new decision: its decision (a separate connected check is mandatory) is unchanged. Its original candidate wording is in git history.
 - Windows 11 is a recorded hazard; the property is undocumented and may change.
 
-## Battery value per device (Proposed)
+## Battery value per device (Accepted via 0018)
 Microsoft's accessory guidelines say a device that offers both HFP and BLE battery "shall keep the two values synchronized" and do not say which source Windows prefers, so there is no transport preference (no "hands-free first"). A disagreement means one node is stale. In the one connected dump we have, the stale value sat on a BLE node that was `present` but whose connected flag was `false`.
 
 Rule to validate in change 02: use the value of a battery-bearing node that shares a parent token with a node whose connected flag is `true`. If none qualifies, the device is not live and every value is "last known". Open: the tie-break if two qualifying nodes disagree. Change 02 logs every candidate (value, node, flag, parent token) so the rule can be checked on more devices.
+
+Outcome (change 02, 2026-12-09): the rule held on two headsets on the owner's machine. Tie-break: the lower value. A connected device without a qualifying node reports no value. A parent token turned out to identify the local radio's enumeration instance, not one device's link; the rule still holds because it compares tokens only within one MAC. Details in [0018](0018-backend-scan-contract.md).
