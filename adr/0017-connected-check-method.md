@@ -3,7 +3,7 @@
 Status: Accepted (2026-12-09). The battery-node rule (last section) is Proposed until change 02 validates it.
 
 ## Context
-Change 01 ran the probe on the owner's Windows 10 machine (build 19045, 7 known devices, 117 nodes). Evidence is in `openspec/changes/01-backend-spike/findings.md` (archived with the change).
+Change 01 ran the probe on the owner's Windows 10 machine (build 19045, 7 known devices, 117 nodes). Evidence is in `openspec/changes/archive/2026-12-09-01-backend-spike/findings.md`.
 
 - Property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` was `true` on exactly one node (the classic `BluetoothDevice` node of the connected device) and `false` on all others. It flipped within one 10 s poll at 3 disconnects and 3 reconnects, together with WinRT `BluetoothDevice.ConnectionStatus`. It is `false` everywhere with the radio off.
 - Node presence (`CM_Locate_DevNode` without the phantom flag) does not separate connected from stale: it stayed unchanged at every disconnect.
