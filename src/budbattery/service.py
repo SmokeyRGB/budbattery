@@ -1,0 +1,388 @@
+"""Device service: turns stateless backend scans into application state (change 03, ADR 0019).
+
+Qt-free and Windows-free. ``poll()`` and ``track()`` return an immutable ``Snapshot``; change 04
+adds the timer, the worker thread and the Qt signals around them.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+
+from budbattery.backend.base import Backend, BackendError, Reading, Scan, is_valid_mac
+from budbattery.config import Config, ConfigStore, LastSeen
+
+log = logging.getLogger("budbattery.service")
+
+STALE_AFTER = timedelta(minutes=60)
+
+
+class TrackedState(StrEnum):
+    LIVE = "S1"
+    NO_LEVEL = "S2"
+    NOTHING_TRACKED = "S3"
+    STALE = "S4"
+    NO_DEVICES = "S5"
+    DISCONNECTED = "S6"
+    NOT_FOUND = "S7"
+    BLUETOOTH_OFF = "S8"
+
+
+@dataclass(frozen=True)
+class DeviceEntry:
+    mac: str
+    name: str
+    connected: bool
+    battery: int | None  # display value: live if connected, else last live / stored
+    live: bool  # == connected and battery is not None
+    stale: bool
+    tracked: bool
+    last_seen: datetime | None  # UTC; None = unknown
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    state: TrackedState | None  # None = no successful scan yet
+    tracked: DeviceEntry | None  # None when nothing is tracked or before the first successful scan
+    devices: tuple[DeviceEntry, ...]  # order of the scan (by MAC)
+    tracked_macs: frozenset[str]
+    bluetooth_off: bool
+    updated_at: datetime | None  # timestamp of the last successful scan
+    error: str | None  # str(BackendError) for diagnostics, not for display
+    error_since: datetime | None
+
+
+@dataclass
+class _Memory:
+    """What the service remembers about one MAC across scans (design D3)."""
+
+    name: str
+    last_live: int | None = None
+    stored: int | None = None  # stored value of the last not-connected reading
+    last_seen: datetime | None = None
+    value_since: datetime | None = None
+    was_connected: bool = False
+
+
+class DeviceService:
+    def __init__(
+        self,
+        backend: Backend,
+        store: ConfigStore,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._backend = backend
+        self._store = store
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._config: Config = store.load()
+        if len(self._config.tracked) > 1:
+            log.warning(
+                "config tracks %d devices; only the first is used (multi-device is not supported)",
+                len(self._config.tracked),
+            )
+        self._memory: dict[str, _Memory] = {}
+        self._last_scan: Scan | None = None
+        self._error: str | None = None
+        self._error_since: datetime | None = None
+        self._failures = 0
+        self._poll_seq = 0  # numbers polls in start order; decides which scan is newer
+        self._applied_seq = 0
+        self._seeded: set[str] = set()  # tracked MACs whose record was checked (once per session)
+        self._logged_state: TrackedState | None = None
+        self._snapshot = self._build()
+
+    @property
+    def snapshot(self) -> Snapshot:
+        with self._lock:
+            return self._snapshot
+
+    def poll(self) -> Snapshot:
+        """Read the backend once (outside the lock) and return the new snapshot."""
+        with self._lock:
+            self._poll_seq += 1
+            seq = self._poll_seq
+        try:
+            scan = self._backend.read()
+        except BackendError as exc:
+            with self._lock:
+                if self._is_superseded(seq):
+                    return self._snapshot
+                self._failures += 1
+                if self._error_since is None:
+                    self._error_since = self._clock()
+                    log.warning("backend read failed: %s", exc, exc_info=exc)
+                else:
+                    log.debug("backend read failed again (%d in a row): %s", self._failures, exc)
+                self._error = str(exc)
+                return self._publish()
+        with self._lock:
+            if self._is_superseded(seq):
+                return self._snapshot
+            if self._error_since is not None:
+                log.info("backend recovered after %d failed polls", self._failures)
+            self._error = None
+            self._error_since = None
+            self._failures = 0
+            self._last_scan = scan
+            if self._apply(scan):
+                self._store.save(self._config)
+            return self._publish()
+
+    def _is_superseded(self, seq: int) -> bool:
+        """True when a newer poll finished first; otherwise mark ``seq`` as the newest."""
+        if seq < self._applied_seq:
+            log.debug("ignoring poll %d: poll %d finished first", seq, self._applied_seq)
+            return True
+        self._applied_seq = seq
+        return False
+
+    def track(self, mac: str) -> Snapshot:
+        """Make ``mac`` the one tracked device, persist it at once, return the new snapshot."""
+        if not is_valid_mac(mac):
+            raise ValueError(f"invalid MAC {mac!r}; expected upper-case AA:BB:CC:DD:EE:FF")
+        with self._lock:
+            if mac != self._tracked_mac():
+                # A newly tracked device's record comes from memory, so it is consistent. Tracking
+                # the tracked device again must not skip the pending first-scan check of its record.
+                self._seeded.add(mac)
+            record = self._record_for(mac) or LastSeen(mac)  # MAC as name: nothing else known
+            self._config = replace(self._config, tracked=(mac,), last_seen={mac: record})
+            self._store.save(self._config)
+            return self._publish()
+
+    def close(self) -> None:
+        """Persist the tracked device's current record (call on quit and session end)."""
+        with self._lock:
+            mac = self._tracked_mac()
+            if mac is None:
+                return
+            self._set_record(mac)
+            self._store.save(self._config)
+
+    # -- state, all under the lock ------------------------------------------------------------
+
+    def _tracked_mac(self) -> str | None:
+        return self._config.tracked[0] if self._config.tracked else None
+
+    def _record_for(self, mac: str) -> LastSeen | None:
+        mem = self._memory.get(mac)
+        if mem is not None and mem.last_live is not None and mem.last_seen is not None:
+            return LastSeen(mem.name, mem.last_live, mem.last_seen)
+        record = self._config.last_seen.get(mac)
+        if record is not None:
+            return replace(record, name=mem.name) if mem is not None else record
+        return LastSeen(mem.name) if mem is not None else None
+
+    def _set_record(self, mac: str) -> None:
+        record = self._record_for(mac)
+        if record is not None:
+            self._config = replace(self._config, last_seen={**self._config.last_seen, mac: record})
+
+    def _apply(self, scan: Scan) -> bool:
+        """Update memory from a scan; return True when the config must be saved (D4 triggers)."""
+        tracked = self._tracked_mac()
+        save = False
+        for reading in scan.readings:
+            mem = self._memory.get(reading.mac)
+            if mem is None:
+                mem = self._memory[reading.mac] = _Memory(name=reading.name)
+            mem.name = reading.name
+            if reading.mac == tracked and not scan.bluetooth_off:
+                # With Bluetooth off Windows may hold older values, so the record is not judged.
+                if tracked not in self._seeded:
+                    self._seeded.add(tracked)
+                    self._seed(mem, reading, tracked)
+                self._reject_outdated(mem, reading)
+            changed, disconnected = self._update(mem, reading, scan.timestamp)
+            record = self._config.last_seen.get(reading.mac)
+            renamed = reading.mac == tracked and (record is None or record.name != reading.name)
+            if reading.mac == tracked and (changed or disconnected or renamed):
+                self._set_record(reading.mac)
+                save = True
+        # A device missing from the scan counts as not connected; its return is a new connection.
+        present = {r.mac for r in scan.readings}
+        for mac, mem in self._memory.items():
+            if mac not in present and mem.was_connected:
+                mem.was_connected = False
+                if mac == tracked:
+                    self._set_record(mac)
+                    save = True
+        return save
+
+    def _seed(self, mem: _Memory, reading: Reading, tracked: str | None) -> None:
+        """Use the persisted record for a tracked device on its first scan (design D4).
+
+        A connected reading ignores the record for display. Its value only becomes the baseline
+        for "did the live value change", so an unchanged value does not cause a needless save.
+        """
+        record = self._config.last_seen.get(reading.mac) if reading.mac == tracked else None
+        if record is None or record.battery is None:
+            return
+        if reading.connected:
+            if reading.battery is not None:
+                mem.last_live = record.battery
+        elif reading.battery == record.battery:
+            mem.last_live = record.battery
+            mem.last_seen = record.seen_at
+        else:
+            self._reject_outdated(mem, reading)
+
+    def _reject_outdated(self, mem: _Memory, reading: Reading) -> None:
+        """Replace an outdated record by a name-only one (no save by itself).
+
+        Applies to the tracked device's disconnected scan while this session has no live value
+        for it and Windows' stored value differs from the record's: the record is outdated, so it
+        must not resurface later in S7 or through a save.
+        """
+        record = self._config.last_seen.get(reading.mac)
+        if (
+            reading.connected
+            or mem.last_live is not None
+            or record is None
+            or record.battery is None
+            or record.battery == reading.battery
+        ):
+            return
+        self._config = replace(
+            self._config,
+            last_seen={**self._config.last_seen, reading.mac: LastSeen(record.name)},
+        )
+
+    @staticmethod
+    def _update(mem: _Memory, reading: Reading, ts: datetime) -> tuple[bool, bool]:
+        """Apply design D3; return (live value changed, went from connected to not connected)."""
+        was_connected = mem.was_connected
+        changed = False
+        if reading.connected:
+            battery = reading.battery
+            if battery is None:
+                mem.value_since = None  # last_seen stays the last scan with a live level
+            else:
+                mem.last_seen = ts
+                # value_since is None after a gap without a level: the count restarts.
+                if not was_connected or battery != mem.last_live or mem.value_since is None:
+                    mem.value_since = ts
+                changed = battery != mem.last_live
+                mem.last_live = battery
+        else:
+            mem.stored = reading.battery
+        mem.was_connected = reading.connected
+        return changed, was_connected and not reading.connected
+
+    def _entry(self, reading: Reading, scan: Scan, tracked: str | None) -> DeviceEntry:
+        mem = self._memory[reading.mac]
+        if reading.connected:
+            battery = reading.battery
+            live = battery is not None
+            stale = (
+                live
+                and mem.value_since is not None
+                and scan.timestamp - mem.value_since > STALE_AFTER
+            )
+        else:
+            battery = mem.last_live if mem.last_live is not None else reading.battery
+            live = stale = False
+        return DeviceEntry(
+            mac=reading.mac,
+            name=reading.name,
+            connected=reading.connected,
+            battery=battery,
+            live=live,
+            stale=stale,
+            tracked=reading.mac == tracked,
+            last_seen=mem.last_seen,
+        )
+
+    def _missing_entry(self, mac: str) -> DeviceEntry:
+        """Entry for a tracked device that is not in the scan (S7, S8 or S5).
+
+        Name: memory, then record, then the MAC. Value and time: memory when it has a live value,
+        otherwise the record, in the same order ``_record_for`` saves them, so card and file agree.
+        The record's time is shown because there is no stored value to compare it with.
+        Without either, the last stored value seen this session is shown with no time.
+        """
+        mem = self._memory.get(mac)
+        record = self._config.last_seen.get(mac)
+        if mem is not None:
+            name = mem.name
+        else:
+            name = record.name if record is not None else mac
+        if mem is not None and mem.last_live is not None:
+            battery, last_seen = mem.last_live, mem.last_seen
+        elif record is not None and record.battery is not None:
+            battery, last_seen = record.battery, record.seen_at
+        elif mem is not None and mem.stored is not None:
+            battery, last_seen = mem.stored, None  # shown in S6 a moment ago; its time is unknown
+        else:
+            battery, last_seen = None, None
+        return DeviceEntry(
+            mac=mac,
+            name=name,
+            connected=False,
+            battery=battery,
+            live=False,
+            stale=False,
+            tracked=True,
+            last_seen=last_seen,
+        )
+
+    def _build(self) -> Snapshot:
+        tracked = self._tracked_mac()
+        tracked_macs = frozenset({tracked}) if tracked is not None else frozenset()
+        scan = self._last_scan
+        if scan is None:
+            return Snapshot(
+                state=None,
+                tracked=None,
+                devices=(),
+                tracked_macs=tracked_macs,
+                bluetooth_off=False,
+                updated_at=None,
+                error=self._error,
+                error_since=self._error_since,
+            )
+        devices = tuple(self._entry(r, scan, tracked) for r in scan.readings)
+        entry = next((d for d in devices if d.mac == tracked), None)
+        not_found = tracked is not None and entry is None
+        if tracked is not None and entry is None:
+            entry = self._missing_entry(tracked)
+
+        if scan.bluetooth_off:
+            state = TrackedState.BLUETOOTH_OFF
+        elif not devices:
+            state = TrackedState.NO_DEVICES
+        elif tracked is None:
+            state = TrackedState.NOTHING_TRACKED
+        elif entry is None or not_found:
+            state = TrackedState.NOT_FOUND
+        elif not entry.connected:
+            state = TrackedState.DISCONNECTED
+        elif entry.battery is None:
+            state = TrackedState.NO_LEVEL
+        elif entry.stale:
+            state = TrackedState.STALE
+        else:
+            state = TrackedState.LIVE
+        return Snapshot(
+            state=state,
+            tracked=entry,
+            devices=devices,
+            tracked_macs=tracked_macs,
+            bluetooth_off=scan.bluetooth_off,
+            updated_at=scan.timestamp,
+            error=self._error,
+            error_since=self._error_since,
+        )
+
+    def _publish(self) -> Snapshot:
+        snapshot = self._build()
+        if snapshot.state != self._logged_state:
+            log.info("tracked state %s -> %s", self._logged_state, snapshot.state)
+            self._logged_state = snapshot.state
+        self._snapshot = snapshot
+        return snapshot

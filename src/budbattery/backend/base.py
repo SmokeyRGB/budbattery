@@ -14,6 +14,16 @@ from typing import Protocol
 _MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 
 
+def is_valid_mac(text: object) -> bool:
+    """True only for a ``str`` in the form ``AA:BB:CC:DD:EE:FF`` (upper-case hex)."""
+    return isinstance(text, str) and _MAC_RE.fullmatch(text) is not None
+
+
+def is_valid_battery(value: object) -> bool:
+    """True for an int 0..100 (not a bool). ``None`` is handled by callers."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100
+
+
 class BackendError(Exception):
     """Raised by ``Backend.read()`` when nothing can be read; the cause is chained."""
 
@@ -34,10 +44,10 @@ class Reading:
     timestamp: datetime
 
     def __post_init__(self) -> None:
-        if not isinstance(self.mac, str) or not _MAC_RE.fullmatch(self.mac):
+        if not is_valid_mac(self.mac):
             raise ValueError(f"invalid MAC {self.mac!r}; expected upper-case AA:BB:CC:DD:EE:FF")
         b = self.battery
-        if b is not None and (isinstance(b, bool) or not isinstance(b, int) or not 0 <= b <= 100):
+        if b is not None and not is_valid_battery(b):
             raise ValueError(f"battery must be None or an int 0..100, got {b!r}")
         object.__setattr__(self, "timestamp", _utc(self.timestamp, "timestamp"))
 
