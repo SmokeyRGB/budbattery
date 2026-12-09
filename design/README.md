@@ -25,7 +25,7 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 | Fonts and icons | Must be bundled and allow private and commercial use (OFL and Apache are fine), recorded in `assets/LICENSES.md`. |
 | Tray icon content | Shows the tracked device's level as a number (`84`), painted at runtime. No per-percent assets. |
 | Missing components | `components/*.html` sticker sheets referenced by the design doc do not exist. Derive hover/focus/disabled states from the screens and add them in change 00. |
-| Not designed yet | Rule editor, empty/error states (no devices, Bluetooth off, tracked device not found, bad upload, nothing tracked (S3), device-list subgroups, disconnected row style), tray right-click menu, keyboard focus styling, segmented control states. |
+| Not designed yet | Rule editor, empty/error states (no devices, Bluetooth off, tracked device not found, bad upload, nothing tracked (S3), device-list subgroups, disconnected row style), tray right-click menu, keyboard focus styling, segmented control states, S6 and list rows without a known last-seen time ("Last seen: 90%"), a "no data yet / backend error" look. |
 
 ## Files
 
