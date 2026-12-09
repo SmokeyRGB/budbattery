@@ -6,7 +6,7 @@ context: |
   deviations) before writing any artifact.
   Windows 10 and 11 must both work; no Win11-only features. Function first,
   design second. All shipped assets must allow private and commercial use.
-  Hardware-dependent checks can only be done by Sammy on his machine; tasks must
+  Hardware-dependent checks can only be done by the owner on the owner's machine; tasks must
   say so. Use synthetic device names and MACs only.
 
 # Per-artifact rules (optional)
