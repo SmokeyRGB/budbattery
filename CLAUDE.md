@@ -62,9 +62,11 @@ src/budbattery/
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; 04 adds timer/thread/signals)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
-  ui/ tokens.py tray.py + qml/ (popup, detail, settings, dialog, components)
+  ui/ tokens.py theme.py tray_icon.py tray.py + qml/ (popup, detail, settings, dialog, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
+spikes/                # not shipped (e.g. qt_popup/, deleted by 05)
+tools/                 # not shipped (tray icon render sheet and demo)
 ```
 
 ## UI toolkit (decided)
@@ -72,7 +74,7 @@ tests/
 - **QML (Qt Quick) for the popup, Detail and Settings windows and the reminder dialog.** The design needs many custom components (toggle, segmented control, battery bar, rule row, sparkline, chart) plus live light/dark switching and animations, which are shorter in QML. Tokens are exposed to QML as a theme singleton backed by `tokens.py`.
 - **Qt Widgets only for** `QSystemTrayIcon`, its menu, and the `QPainter` tray icon rendering.
 - Change 00 must include a spike on Windows 10 before committing: frameless transparent popup with self-drawn rounded corners and shadow, positioned near the taskbar, containing the hero card and a toggle. If the spike fails, fall back to Widgets and record why.
-- Tabular numerals (`tnum`) and font bundling are unverified; check against the installed Qt version in change 00.
+- Tabular numerals (`tnum`) and bundled fonts work with PySide6 6.12.1 (verified in change 00): `font.features: { "tnum": 1 }` gives `11%` and `88%` equal widths. Two families ship (Plus Jakarta Sans, Instrument Sans); Segoe UI comes from Windows. The popup must hide only after its content has faded to transparent, or the next open flickers (change 00 spike).
 
 ## Backend facts and decisions
 
@@ -109,8 +111,8 @@ tests/
 
 ## UI decisions
 
-- **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). Only the colour/state variant (healthy, warning, critical, disconnected, no device) differs. Three-digit `100` needs smaller digits; decided in change 00.
-- **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The design's tile + number + bar is the large-size variant; at 16 px the icon may simplify to a bold number on a status colour (no border, no bar). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
+- **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). The design is fixed in ADR 0020: one bordered tile for every state (level, no level, disconnected, no device, not found, Bluetooth off), Segoe UI digits, `100` condensed, a level bar at every size.
+- **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The same design is used at every size, including 16 px (approved from real renders and the real tray, ADR 0020). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
 - Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted with a hollow dashed bar and "Last seen". Sparkline and time-left are non-MVP and absent until history exists.
 - Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
 - Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).

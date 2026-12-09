@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-08)
 
+Amended by [0020](0020-design-system-in-code.md) (2026-12-09): two font families (Plus Jakarta Sans, Instrument Sans); Source Code Pro dropped.
+
 ## Context
 The owner wants private and commercial use possible. They confirmed OFL and Apache are fine for fonts and icons, and the same for tones.
 

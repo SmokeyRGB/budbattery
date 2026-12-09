@@ -15,8 +15,8 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0007](0007-remind-again-and-modal-dialog.md) | "Remind again at N%" and a non-focus-stealing modal dialog | Accepted |
 | [0008](0008-no-charging-state.md) | Charging state is not tracked | Accepted |
 | [0009](0009-windows-10-compat-function-first.md) | Windows 10 + 11, function first, design second | Accepted |
-| [0010](0010-qml-ui-toolkit.md) | QML for windows, Widgets for the tray | Proposed (spike in change 00) |
-| [0011](0011-runtime-painted-tray-icon.md) | Tray icon is a runtime-painted number, DPI and taskbar-theme aware | Accepted |
+| [0010](0010-qml-ui-toolkit.md) | QML for windows, Widgets for the tray | Accepted |
+| [0011](0011-runtime-painted-tray-icon.md) | Tray icon is a runtime-painted number, DPI and taskbar-theme aware | Accepted; details in 0020 |
 | [0012](0012-design-folder-source-of-truth.md) | `./design` is the visual source of truth, adapted to decisions | Accepted |
 | [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
@@ -25,3 +25,4 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0017](0017-connected-check-method.md) | Connected check reads node property `{83DA…} 15`; WinRT is a cross-check; battery-node rule settled in 0018 | Accepted (battery-node rule settled in 0018) |
 | [0018](0018-backend-scan-contract.md) | Backend returns a `Scan` (readings + Bluetooth-off); battery and name rules per device | Accepted; partially superseded by 0019 |
 | [0019](0019-device-service.md) | Device service is Qt-free; state precedence, staleness (60 min) and last-seen persistence | Accepted |
+| [0020](0020-design-system-in-code.md) | Design system in code: tokens with a drift test, two font families, tray painter in change 00 | Accepted |

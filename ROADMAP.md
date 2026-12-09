@@ -6,7 +6,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 - `01-backend-spike`: implemented and archived (`openspec/changes/archive/2026-12-09-01-backend-spike/`); PR #3 merged; findings approved by the owner on 2026-12-09. Result: ADR 0017 (connected check via node property `{83DA…} 15`, WinRT as cross-check; no charging flag observed). Main spec: `openspec/specs/bluetooth-device-probe/`. `00` design and licence work can run in parallel; its Qt spike is unblocked (01's pyproject is on main).
 - `02-backend-model`: implemented and archived (`openspec/changes/archive/2026-12-09-02-backend-model/`); PR #4 merged on 2026-12-09. Adds `Reading`, `Scan`, `Backend`, `CfgmgrBackend` and `FakeBackend`. The owner validated the battery-node rule on 2026-12-09 (`openspec/changes/archive/2026-12-09-02-backend-model/validation.md`); ADR 0018 records the contract and the rules. Main specs: `openspec/specs/battery-backend/` (new) and `bluetooth-device-probe` (ranking). Carry-over for 03: keep the last value seen per device across scans (a scan with the radio off can return an older stored value).
-- `03-device-service`: implemented and archived (`openspec/changes/archive/2026-12-09-03-device-service/`); PR #5 open. Adds the Qt-free `DeviceService` (states S1–S8, per-device memory, persisted last-seen record) and `ConfigStore` (`%APPDATA%\budbattery\config.json`); ADR 0019. Validated against the real backend on 2026-12-09 (`validation.md` in the archive). Main specs: `openspec/specs/device-service/` and `openspec/specs/app-config/` (both new). Next: merge PR #5; then change 00 (owner, 2026-12-09).
+- `03-device-service`: implemented and archived (`openspec/changes/archive/2026-12-09-03-device-service/`); PR #5 merged on 2026-12-09. Adds the Qt-free `DeviceService` (states S1–S8, per-device memory, persisted last-seen record) and `ConfigStore` (`%APPDATA%\budbattery\config.json`); ADR 0019. Validated against the real backend on 2026-12-09 (`validation.md` in the archive). Main specs: `openspec/specs/device-service/` and `openspec/specs/app-config/` (both new). Next: change 00 (owner, 2026-12-09).
+- `00-design-system-adoption`: implemented on branch `feat/00-design-system-adoption`, PR pending. The owner split it on 2026-12-09 into 00 (MVP) and 00b (reminder screens); the tray icon painter moved into 00. Owner approvals on 2026-12-09: tray icon, Qt popup spike on Windows 10, MVP screen mocks (`openspec/changes/00-design-system-adoption/validation.md`). ADR 0010 and ADR 0020 Accepted. Next: `/code-review high`, then the PR; after the merge, archive and sync the specs.
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
@@ -25,6 +26,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - The persisted last-seen time lags after a crash while the tracked device is connected (it is written only on value changes, disconnects, tracking and `close()`; ADR 0019). Change 04 must call `close()` on quit and session end.
 - `DeviceService` saves `config.json` (with `fsync`) while holding its lock, so a UI-thread `snapshot` read can wait for the disk. Change 04 must read snapshots from the emitted signal, not the property, or move saves out of the lock (03 fourth review, finding 9).
 - The config file has a single writer only once change 04's single-instance check exists; until then the last write wins (atomic replace prevents corruption only).
+- LGPL Qt (PySide6) with PyInstaller `--onefile` makes replacing the Qt libraries hard; change 11 must handle it.
+- Windows 11 tray icon rendering and transparent windows are unverified (no machine).
 
 ## Decisions so far
 
@@ -50,12 +53,16 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - UI strings go through Qt `qsTr`/`tr` with `.ts` files; English only for now, translations can be added later (ADR 0016).
 - Device list has "Connected" / "Not connected" subgroups; disconnected rows are muted with a hollow dashed bar and "Last seen 2 d: 60%" (ADR 0016).
 - "Not connected" is collapsed when at least one device is connected, expanded when none is (ADR 0016).
+- Change 00 is split into 00 (MVP: tokens, theme, fonts, icons, tray painter, spike, MVP screens) and 00b (reminder screens); 08 and 09 depend on 00b (owner, 2026-12-09).
+- Two font families: Plus Jakarta Sans and Instrument Sans. Source Code Pro is dropped; fall back to three families only if `tnum` fails in Qt (owner, 2026-12-09).
+- The tray icon painter is shipped code from 00 (`ui/tray_icon.py`); 04 only wires it (owner, 2026-12-09).
 
 ## Phase 0: Foundation
 
 | # | Change | Scope | Done when |
 |---|---|---|---|
-| 00 | `design-system-adoption` | Turn `./design` into code-ready assets: `tokens.py` + QML theme singleton; bundle fonts and SVG icons with licences in `assets/LICENSES.md`; Qt spike on Windows 10 (adds PySide6 to 01's `pyproject.toml`) (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); tray icon legibility test with real renders at 100/125/150/200% scaling and light/dark taskbar; design the missing screens (rule editor, empty/error states, states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling, segmented control states). Update `design/` accordingly. | The owner approves the spike result, tray icon renders and the added screens. |
+| 00 | `design-system-adoption` | MVP part only (owner split, 2026-12-09). PySide6 dependency; `tokens.py` + QML theme singleton; bundle two font families (Plus Jakarta Sans, Instrument Sans) and SVG icons with licences in `assets/LICENSES.md`; shipped tray icon painter (`ui/tray_icon.py`) with real renders at 100/125/150/200% scaling and light/dark taskbar; Qt spike on Windows 10 (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); design the MVP screens (states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling). Update `design/` accordingly. | The owner approves the spike result, tray icon renders and the MVP screens. |
+| 00b | `reminder-ui-design` | Design the reminder-only screens: rule editor and rule-row level editing, segmented control states, tone upload states (including a bad upload), the "Remind again at N%" picker. Depends on 00. | The owner approves the screens. |
 | 01 | `backend-spike` | Creates `pyproject.toml` (uv, ruff, pytest; 00 depends on it) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | The owner runs it; output matches the owner's PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
 | 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property `{83DA…} 15`, ADR 0017; `winrt_status.py` only if the cross-check proves useful) and the battery-node rule (log all candidates). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
 
@@ -64,8 +71,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | # | Change | Scope | Depends on |
 |---|---|---|---|
 | 03 | `device-service` | `service.py`: latest state per device across scans, staleness (60 min), last-seen value and time, persisted tracked MAC set and tracked devices' last-seen records (`config.py`, JSON; empty means nothing tracked), publishes S1–S8 as immutable snapshots. Qt-free (ADR 0019). | 02 |
-| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: DPI-aware runtime-drawn icon per 00 (number, status colour, grey when disconnected, no-device glyph), taskbar-theme aware, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip; QTimer polling and worker thread calling the service, Qt signal bridge for its snapshots, logging setup incl. de-duplicating the backend conflict warning, `close()` on quit and session end (ADR 0019). Fake backend first, then real. | 03, 00 |
-| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. | 04, 00 |
+| 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: wires the 00 painter (`ui/tray_icon.py`) into `QSystemTrayIcon`, listens for taskbar-theme changes, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip; QTimer polling and worker thread calling the service, Qt signal bridge for its snapshots, logging setup incl. de-duplicating the backend conflict warning, `close()` on quit and session end (ADR 0019). Fake backend first, then real. | 03, 00 |
+| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. Deletes `spikes/qt_popup/` (the 00 spike). | 04, 00 |
 | 06 | `device-selection` | Adds only the "Track this device" selector to the popup list; persistence sits in 03. Missing tracked device shown as not found. Tray follows the tracked device. | 05 |
 
 ## Phase 2: Reminders and settings
@@ -73,8 +80,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | # | Change | Scope | Depends on |
 |---|---|---|---|
 | 07 | `reminder-rules-engine` | `reminders.py`, pure: rule = level + actions; downward crossing while connected, re-arm on rise, never on stale/disconnected values; one-time follow-up threshold for "Remind again at N%"; default 15% tone rule. Heavily unit-tested. | 03 |
-| 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00 |
-| 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06 |
+| 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00, 00b |
+| 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06, 00b |
 | 10 | `settings-and-autostart` | Poll interval, appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
 | 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on the owner's Windows 10 machine. | 10 |
 
@@ -105,7 +112,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 ## Open questions
 
-1. How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.
+1. ~~How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.~~ Answered in change 00 (ADR 0020): one bordered tile for every state, Segoe UI digits, `100` condensed, level bar at every size.
 2. Which tone is the default for the 15% rule? Suggestion: the first chime.
 3. ~~Does the connected property work?~~ Answered by change 01 on Windows 10: yes (ADR 0017). The battery-node rule was validated in change 02 on two headsets (ADR 0018). Still open: Windows 11, BLE-connected devices.
-4. Which exact fonts/icons ship (three font families or fewer)? Decided in change 00 once licences are recorded.
+4. ~~Which exact fonts/icons ship (three font families or fewer)?~~ Answered in change 00: two families (Plus Jakarta Sans SemiBold/Bold, Instrument Sans Regular/Medium, OFL) and 15 Material Symbols icons (Apache 2.0), all in `assets/LICENSES.md`. `tnum` works, so no third family is needed.
