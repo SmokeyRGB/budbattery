@@ -191,6 +191,33 @@ spacing:
 
 Surfaces follow Windows 11's **tonal layering + hairline border** model. Floating flyouts and modals sit on `surface-container-lowest` (light) or `surface-container-low` (dark) with a 1px `outline-variant` border and a soft diffused ambient shadow (`0 12px 32px rgba(0, 0, 0, 0.14)` in light mode, `0 16px 40px rgba(0, 0, 0, 0.45)` in dark mode). No acrylic, Mica or backdrop blur (Windows 10 must work): the outer window shell is solid or at most ~95% opaque, with self-drawn rounded corners and shadow.
 
+### Fixed sizes (change 05)
+
+Sizes of the tray popup and its parts, in a 1:1 token map (`SIZES` in `tokens.py`, `Theme.size` in QML). The popup card is 380px wide. Icons come in four sizes: `icon-sm` 16px (hint icon), `icon-md` 18px (default, sub-group chevron, error icon), `icon-lg` 20px (header, device row, icon button), `icon-xl` 24px (card headline). The header is 32px high, the footer and the sub-group header 28px; an icon button is 32px square and a text button 28px high. The card's battery bar is 8px high, a device row's 4px. The popup slides 6px on open. Its shadow is offset 12px down with opacity 0.14 (light) or 0.45 (dark) in both modes, so the dark-mode shadow above is drawn with the same 12px offset in the popup. Shadows are black (`shadow.colour`); the tray menu draws its own shadow in eight 1px rings with the alphas in `shadow.menu-alphas` (0 to 255, outermost first).
+
+```yaml
+sizes:
+  popup-card-width: 380px
+  icon-sm: 16px
+  icon-md: 18px
+  icon-lg: 20px
+  icon-xl: 24px
+  header-height: 32px
+  footer-height: 28px
+  subgroup-height: 28px
+  icon-button: 32px
+  text-button-height: 28px
+  bar-height: 8px
+  row-bar-height: 4px
+  popup-enter-offset: 6px
+  shadow-offset-y: 12px
+  shadow-opacity-light: 0.14
+  shadow-opacity-dark: 0.45
+shadow:
+  colour: "#000000"
+  menu-alphas: [1, 1, 2, 2, 3, 3, 4, 4]
+```
+
 ## Shapes
 
 Corners are crisp and native to Windows 11: `10px` on windows and cards, `6px` on buttons, list rows, and inputs, `4px` on the segmented battery bar track, and `9999px` on pill toggles and status dots.

@@ -188,6 +188,31 @@ RADII: dict[str, int] = {
     "full": 9999,
 }
 
+# Fixed sizes of the popup and its parts, in px (opacities are unitless). Added by change 05.
+SIZES: dict[str, int | float] = {
+    "popup_card_width": 380,
+    "icon_sm": 16,
+    "icon_md": 18,
+    "icon_lg": 20,
+    "icon_xl": 24,
+    "header_height": 32,
+    "footer_height": 28,
+    "subgroup_height": 28,
+    "icon_button": 32,
+    "text_button_height": 28,
+    "bar_height": 8,
+    "row_bar_height": 4,
+    "popup_enter_offset": 6,
+    "shadow_offset_y": 12,
+    "shadow_opacity_light": 0.14,
+    "shadow_opacity_dark": 0.45,
+}
+
+# Shadows are black in both modes; the tray menu draws its shadow in rings of these alphas
+# (0-255, outermost first). Added by change 05.
+SHADOW_COLOUR = "#000000"
+MENU_SHADOW_ALPHA: tuple[int, ...] = (1, 1, 2, 2, 3, 3, 4, 4)
+
 
 @dataclass(frozen=True)
 class Motion:

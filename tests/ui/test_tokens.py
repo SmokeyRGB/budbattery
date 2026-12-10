@@ -60,6 +60,10 @@ def doc_values(path: Path) -> dict[str, object]:
         flat[f"motion.{name}.duration"] = _unit(motion["duration"], "ms", int)
         flat[f"motion.{name}.delay"] = _unit(motion["delay"], "ms", int)
         flat[f"motion.{name}.timingFunction"] = _bezier(motion["timingFunction"])
+    for name, value in merged["sizes"].items():
+        flat[f"sizes.{name}"] = _unit(value, "px", int) if isinstance(value, str) else value
+    flat["shadow.colour"] = merged["shadow"]["colour"].upper()
+    flat["shadow.menu-alphas"] = tuple(merged["shadow"]["menu-alphas"])
     focus = merged["focus"]
     flat["focus.ring-width"] = _unit(focus["ring-width"], "px", int)
     flat["focus.ring-offset"] = _unit(focus["ring-offset"], "px", int)
@@ -96,6 +100,10 @@ def code_values() -> dict[str, object]:
         flat[f"{key}.duration"] = m.duration_ms
         flat[f"{key}.delay"] = m.delay_ms
         flat[f"{key}.timingFunction"] = m.bezier
+    for name, value in tokens.SIZES.items():
+        flat[f"sizes.{_kebab(name)}"] = value
+    flat["shadow.colour"] = tokens.SHADOW_COLOUR
+    flat["shadow.menu-alphas"] = tokens.MENU_SHADOW_ALPHA
     flat["focus.ring-width"] = tokens.FOCUS.ring_width_px
     flat["focus.ring-offset"] = tokens.FOCUS.ring_offset_px
     flat["focus.ring-color"] = tokens.FOCUS.ring_color
@@ -142,6 +150,17 @@ def test_token_only_in_code_is_reported():
     code = code_values()
     code["rounded.huge"] = 99
     assert any("rounded.huge" in m for m in mismatches(doc_values(DOC), code))
+
+
+def test_a_size_edited_in_the_document_is_reported(tmp_path):
+    text = DOC.read_text(encoding="utf-8")
+    edited = text.replace("popup-card-width: 380px", "popup-card-width: 390px", 1)
+    assert edited != text
+    copy = tmp_path / "design.md"
+    copy.write_text(edited, encoding="utf-8")
+    found = mismatches(doc_values(copy), code_values())
+    assert len(found) == 1
+    assert "sizes.popup-card-width" in found[0]
 
 
 def test_unknown_timing_keyword_fails(tmp_path):

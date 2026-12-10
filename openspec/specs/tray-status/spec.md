@@ -143,20 +143,42 @@ The icon SHALL contain images painted at 16, 20, 24 and 32 pixels, plus one pain
 - **WHEN** the primary screen's scaling changes from 100% to 250% while the app runs
 - **THEN** the icon is rebuilt and contains a 40-pixel image
 
-### Requirement: Tray menu
-The tray's context menu SHALL be the native Windows menu with one item, "Quit", drawn like any other native menu item (no custom colour). Choosing it SHALL quit the app. It SHALL be reachable with the keyboard (Windows' standard tray menu keys).
+### Requirement: Tray menu items
+The tray's context menu SHALL hold "Open budbattery", a separator and "Quit", in that order. "Open budbattery" SHALL open the popup; "Quit" SHALL quit the app.
 
 #### Scenario: Quit from the menu
 - **WHEN** the user right-clicks the tray icon and chooses "Quit"
 - **THEN** the app shuts down as the app-runtime capability defines and the icon disappears
 
-#### Scenario: Native look
+#### Scenario: Open from the menu
+- **WHEN** the user right-clicks the tray icon and chooses "Open budbattery"
+- **THEN** the menu closes and the popup opens next to the tray icon
+
+### Requirement: Tray menu look
+The menu SHALL be drawn by the app with tokens: rounded corners, a soft shadow, no check-mark or icon column, and the hover and keyboard-focus states of the design components. Both items SHALL be drawn in the palette's standard text colour, with no status or error colour.
+
+#### Scenario: Standard text colour
 - **WHEN** the menu is open
-- **THEN** the "Quit" text is drawn in the menu's standard text colour, with no app style applied to the menu
+- **THEN** "Open budbattery" and "Quit" are drawn in the standard text colour, with no check-mark column to their left
 
-### Requirement: Left click does nothing yet
-Activating the tray icon with a left click or double click SHALL NOT open any window or change any state until the popup exists (change 05).
+#### Scenario: Hover
+- **WHEN** the pointer rests on "Quit"
+- **THEN** only "Quit" shows the hover background
 
-#### Scenario: Left click
-- **WHEN** the user left-clicks the tray icon
-- **THEN** no window opens and the icon and tooltip are unchanged
+### Requirement: Tray menu follows the taskbar theme
+The menu's palette SHALL follow the taskbar theme, like the tray icon, not the app theme. A theme change SHALL apply the next time the menu opens.
+
+#### Scenario: Dark taskbar, light apps
+- **WHEN** Windows apps use light mode, the taskbar is dark and the user opens the menu
+- **THEN** the menu uses the dark palette
+
+### Requirement: Tray menu keyboard and dismissal
+The menu SHALL be usable with the keyboard (arrow keys, Enter, Esc) and SHALL close without action when the user clicks elsewhere.
+
+#### Scenario: Keyboard
+- **WHEN** the menu is open and the user presses Down until "Quit" is highlighted, then Enter
+- **THEN** the app quits
+
+#### Scenario: Click elsewhere
+- **WHEN** the menu is open and the user clicks the desktop
+- **THEN** the menu closes and nothing else happens

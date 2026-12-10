@@ -122,3 +122,14 @@ def test_qml_reads_theme(qapp):
     source.dark = False
     source.changed.emit()
     assert obj.property("c").lower() == tokens.LIGHT.surface.lower()
+
+
+def test_sizes_and_shadow_colour_reach_qml_with_camel_case_keys(qapp):
+    theme, _ = make_theme(dark=False)
+    assert theme.size["popupCardWidth"] == 380
+    assert theme.size["shadowOpacityDark"] == 0.45
+    assert set(theme.size) == {
+        "".join(p.capitalize() if i else p for i, p in enumerate(k.split("_")))
+        for k in tokens.SIZES
+    }
+    assert theme.shadowColor == tokens.SHADOW_COLOUR

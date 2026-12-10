@@ -8,6 +8,10 @@ Amended by change 04 (2026-12-09): tray tooltips for S5 and for an error before 
 
 Amended by change 00 (2026-12-09): wording for the no-scan-yet and backend-error looks; which states show the device list.
 
+Amended by change 05 (2026-12-10): popup wording for list rows, the first-scan error and relative times.
+
+Row style and the S6/S7 headline layout partially superseded by [0023](0023-no-bar-for-disconnected-devices.md) (2026-12-10): no battery bar or percent for devices that are not connected; name and status shown separately.
+
 Adds to [0005](0005-single-tracked-device.md); replaces nothing in it.
 
 ## Context
@@ -33,9 +37,14 @@ Adds to [0005](0005-single-tracked-device.md); replaces nothing in it.
 - When the app never saw the device connected, there is no last-seen time: the S6 hint and the list label read "Last seen: {percent}" (no time).
 - Added in change 00 (2026-12-09): before the first scan the popup shows "Looking for devices…" (tooltip "budbattery — looking for devices"). When a scan fails after earlier success, the popup shows "Can't read Bluetooth devices right now", keeps the last snapshot and adds "Showing the last reading from {time} ago."; the tooltip reads `{name} — {percent} · can't update`.
 - Added in change 04 (approved by the owner on 2026-12-09, change 04): the tray tooltip for S5 is "budbattery — no Bluetooth devices found" (S5 had none before), and when the first poll fails with a backend error, before any scan succeeded, the tooltip reads "budbattery — can't read Bluetooth devices".
+- Added in change 05 (2026-12-10), popup wording:
+  - A connected row's second line reads "Tracked in tray" for the tracked device and "Connected" otherwise. When no device is connected, the "Connected" subgroup reads "No devices connected".
+  - A not-connected device with no known value reads "Not connected" as its row's second line. In S6 without a value the card shows "Not connected" next to the name and no hint.
+  - When the very first poll fails, before any scan succeeded, the popup shows only "Can't read Bluetooth devices right now", with no detail line and no list.
+  - Relative times use whole units, rounded down: "20 s", "2 min", "3 h", "2 d".
 - Localisation: all user-visible strings go through Qt's translation system, not a custom string library. QML uses `qsTr()`, Python and Widgets use `self.tr()` (`QT_TR_NOOP` for strings defined outside a context). Strings are extracted with `pyside6-lupdate` into `.ts` files, compiled with `pyside6-lrelease`, loaded via `QTranslator`; English source text is the fallback. Placeholders use `%1` and plurals use `%n`, never concatenation. Relative times ("20 s", "2 d") go through one formatter. Only English ships now; translations can be added later without code changes.
 - Device list is split into "Connected" and "Not connected" subgroups.
-  - Disconnected rows use the muted slate tokens, a hollow dashed bar instead of a fill, and "Last seen 2 d: 60%".
+  - Disconnected rows use the muted slate tokens and "Last seen 2 d: 60%". ~~A hollow dashed bar instead of a fill.~~ Superseded by [0023](0023-no-bar-for-disconnected-devices.md): no battery bar.
   - The row border stays plain so it is not mistaken for a focus ring.
   - "Not connected" is collapsed when at least one device is connected, and expanded when none is.
   - The device list is shown under every state except S5 (no devices), S8 (Bluetooth off) and "Looking for devices…" (owner, 2026-12-09). A tracked device that Windows no longer lists (S7) is not in the list.

@@ -21,10 +21,11 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
 | [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
-| [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted; amended by 0019 |
+| [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted; amended by 0019; row style and S6/S7 headlines superseded by 0023 |
 | [0017](0017-connected-check-method.md) | Connected check reads node property `{83DA…} 15`; WinRT is a cross-check; battery-node rule settled in 0018 | Accepted (battery-node rule settled in 0018) |
 | [0018](0018-backend-scan-contract.md) | Backend returns a `Scan` (readings + Bluetooth-off); battery and name rules per device | Accepted; partially superseded by 0019 |
 | [0019](0019-device-service.md) | Device service is Qt-free; state precedence, staleness (60 min) and last-seen persistence | Accepted |
 | [0020](0020-design-system-in-code.md) | Design system in code: tokens with a drift test, two font families, tray painter in change 00 | Accepted |
 | [0021](0021-app-runtime.md) | App runtime: single instance (lock file + local socket), poll thread, shutdown and session end, logging | Accepted (2026-12-10, change 04 group 8) |
 | [0022](0022-event-triggered-polls.md) | Event-triggered polls on connect and disconnect (MVP, change 04b); partially supersedes 0002 | Accepted (2026-12-10, change 04b spike) |
+| [0023](0023-no-bar-for-disconnected-devices.md) | Devices that are not connected: no bar, no percent, name and status line separate; supersedes parts of 0016 | Accepted (2026-12-10, change 05) |
