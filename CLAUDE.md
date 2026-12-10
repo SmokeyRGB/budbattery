@@ -31,6 +31,8 @@ Three layers, so the backend can be swapped (BLE, Linux later) and the UI tested
 Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, alerts) --snapshots--> UI (tray + popup)
                                                       |                                 (change 04 bridges them to Qt signals)
                                                 SQLite (history)
+
+Device change events (radio HCI_EVENT, Bluetooth on/off) --> Poller (immediate + follow-up poll)   (change 04b, ADR 0022)
 ```
 
 ```python
@@ -63,6 +65,7 @@ src/budbattery/
   poller.py          # QTimer + worker thread per poll, snapshot signal
   logs.py            # log file, exception hooks, conflict-warning de-duplication
   backend/ base.py cfgmgr.py winrt_status.py fake.py
+           device_events.py  # Windows device-change notifications → immediate polls (DeviceEvents protocol in base.py)
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
@@ -131,7 +134,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 |---|---|
 | MVP | cfgmgr32 backend, connected check, tray icon with number, tooltip |
 | MVP | Device list + select one tracked device (persisted); popup with its card; polling |
-| MVP | Immediate update when a device connects or disconnects (`CM_Register_Notification`, change 04b; the poll timer stays as a safety net) |
+| MVP | Immediate update when a device connects or disconnects (`CM_Register_Notification`, change 04b, ADR 0022: the radio's `HCI_EVENT`, Bluetooth instance events for on/off, radio re-opened after removal; poll at once plus a 5 s follow-up; the poll timer stays as a safety net) |
 | 2 | Reminder rules (level + actions), default 15% tone, remind-again; settings + autostart |
 | 3 | SQLite history, chart, per-device time-left estimate; connect/disconnect notifications |
 | later | Multi-device tracking; BLE backend (`bleak`, Battery Service 0x2A19) |
