@@ -21,11 +21,6 @@ from budbattery.ui.tray_icon import PERSONALIZE_KEY, taskbar_uses_light_theme
 
 log = logging.getLogger(__name__)
 
-_HKEY_CURRENT_USER = 0x80000001
-_KEY_QUERY_VALUE = 0x0001
-_KEY_NOTIFY = 0x0010
-_REG_NOTIFY_CHANGE_LAST_SET = 0x00000004
-
 
 class Registration(Protocol):
     def start(self, on_signal: Callable[[], None]) -> None:
@@ -48,10 +43,13 @@ class WinRegistration:
         self._on_signal: Callable[[], None] | None = None
         self._advapi: ctypes.WinDLL | None = None
         self._kernel: ctypes.WinDLL | None = None
+        self._notify_filter = 0
 
     def start(self, on_signal: Callable[[], None]) -> None:
         if sys.platform != "win32":
             raise OSError("registry change notifications need Windows")
+        import winreg  # Windows-only module; its constants are the SDK values (HKCU sign-extended)
+
         advapi = ctypes.WinDLL("advapi32", use_last_error=True)
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         advapi.RegOpenKeyExW.argtypes = [
@@ -82,13 +80,14 @@ class WinRegistration:
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
         kernel.CloseHandle.restype = wintypes.BOOL
         self._advapi, self._kernel = advapi, kernel
+        self._notify_filter = winreg.REG_NOTIFY_CHANGE_LAST_SET
 
         key = ctypes.c_void_p()
         status = advapi.RegOpenKeyExW(
-            _HKEY_CURRENT_USER,
+            winreg.HKEY_CURRENT_USER,
             PERSONALIZE_KEY,
             0,
-            _KEY_NOTIFY | _KEY_QUERY_VALUE,
+            winreg.KEY_NOTIFY | winreg.KEY_QUERY_VALUE,
             ctypes.byref(key),
         )
         if status != 0:
@@ -124,7 +123,7 @@ class WinRegistration:
         if self._advapi is None or self._key is None or self._event is None:
             raise OSError("registration is not started")
         status = self._advapi.RegNotifyChangeKeyValue(
-            self._key, False, _REG_NOTIFY_CHANGE_LAST_SET, self._event, True
+            self._key, False, self._notify_filter, self._event, True
         )
         if status != 0:
             raise OSError(status, "RegNotifyChangeKeyValue failed")
