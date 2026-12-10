@@ -1,6 +1,6 @@
 # 0023: How devices that are not connected are shown
 
-Status: Accepted (2026-12-10, owner, change 05 round-2 check; evidence in `openspec/changes/05-popup-card/validation.md`). Supersedes the row-style part of [0016](0016-tracked-set-and-device-list-states.md) ("a hollow dashed bar instead of a fill") and 0016's S6 and S7 headline layout.
+Status: Accepted (2026-12-10, owner, change 05 round-2 check; evidence in `openspec/changes/archive/2026-12-10-05-popup-card/validation.md`). Supersedes the row-style part of [0016](0016-tracked-set-and-device-list-states.md) ("a hollow dashed bar instead of a fill") and 0016's S6 and S7 headline layout.
 
 ## Context
 ADR 0016 gave disconnected rows in the device list a hollow dashed bar instead of a filled one, so that a stored, not-live value could not be mistaken for a live level. Change 05 built it that way for the list rows and the S6 card. In the real popup (2026-12-10) the owner found the dashed outline odd-looking and asked for it to be removed.

@@ -13,11 +13,11 @@ Starting the app (`python -m budbattery`, later the packaged exe) SHALL show onl
 - **THEN** a tray icon appears, no window opens, and the first poll starts immediately
 
 ### Requirement: One instance per Windows user
-Only one instance SHALL run per Windows user. A second start SHALL notify the running instance and exit with code 0 within 2 seconds, without showing a tray icon or writing the config file. Two starts at the same moment SHALL still leave exactly one instance. Instances of different Windows users on the same machine SHALL NOT block each other.
+Only one instance SHALL run per Windows user. A second start SHALL notify the running instance and exit with code 0 within 2 seconds, without showing a tray icon or writing the config file. The running instance SHALL log the activation and open its popup. Two starts at the same moment SHALL still leave exactly one instance. Instances of different Windows users on the same machine SHALL NOT block each other.
 
 #### Scenario: Second start
 - **WHEN** the app runs and the user starts it again
-- **THEN** the second process exits with code 0, the running instance logs that it was activated, and exactly one tray icon remains
+- **THEN** the second process exits with code 0, the running instance logs that it was activated and opens its popup next to the tray icon, and exactly one tray icon remains
 
 ### Requirement: Config file created on first start
 When the configuration file does not exist at start, the app SHALL write it with the defaults (format version, empty tracked set, no last-seen records) after it has won the single-instance check. An existing file SHALL NOT be rewritten at start. If the write fails, the app SHALL log it and keep running.
