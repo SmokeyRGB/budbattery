@@ -7,7 +7,7 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-openspec-workflow.md) | Plan and build through OpenSpec, one change per roadmap item | Partially superseded by 0015 |
-| [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted; return type partially superseded by 0018 |
+| [0002](0002-layered-architecture.md) | Backend / service / UI layers with a fake backend | Accepted; return type partially superseded by 0018, "event-based updates later" by 0022 |
 | [0003](0003-cfgmgr32-backend.md) | Read battery via ctypes + cfgmgr32, not PowerShell | Accepted |
 | [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted; method partially superseded by 0017 |
 | [0005](0005-single-tracked-device.md) | MVP tracks exactly one device | Accepted |
@@ -26,3 +26,5 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0018](0018-backend-scan-contract.md) | Backend returns a `Scan` (readings + Bluetooth-off); battery and name rules per device | Accepted; partially superseded by 0019 |
 | [0019](0019-device-service.md) | Device service is Qt-free; state precedence, staleness (60 min) and last-seen persistence | Accepted |
 | [0020](0020-design-system-in-code.md) | Design system in code: tokens with a drift test, two font families, tray painter in change 00 | Accepted |
+| [0021](0021-app-runtime.md) | App runtime: single instance (lock file + local socket), poll thread, shutdown and session end, logging | Accepted (2026-12-10, change 04 group 8) |
+| [0022](0022-event-triggered-polls.md) | Event-triggered polls on connect and disconnect (MVP, change 04b); partially supersedes 0002 | Proposed (validated by 04b's spike) |

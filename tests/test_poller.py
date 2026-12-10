@@ -1,0 +1,176 @@
+"""Poller: timer, one thread per poll, queued delivery (change 04, spec app-runtime)."""
+
+import logging
+import threading
+import time
+
+import pytest
+from PySide6.QtCore import QCoreApplication, QObject, Slot
+
+from budbattery import poller as poller_module
+from budbattery.poller import Poller
+
+
+class FakeService:
+    def __init__(self, block=False, error=None):
+        self.release = threading.Event()
+        self.entered = threading.Event()
+        self.block = block
+        self.error = error
+        self.calls = 0
+
+    def poll(self):
+        self.calls += 1
+        self.entered.set()
+        if self.block and not self.release.wait(10):
+            raise AssertionError("poll was never released")
+        if self.error is not None:
+            err, self.error = self.error, None
+            raise err
+        return f"snapshot-{self.calls}"
+
+
+class Receiver(QObject):
+    def __init__(self):
+        super().__init__()
+        self.snapshots = []
+        self.threads = []
+        self.failures = 0
+
+    @Slot(object)
+    def on_snapshot(self, snap):
+        self.snapshots.append(snap)
+        self.threads.append(threading.get_ident())
+
+    @Slot()
+    def on_failed(self):
+        self.failures += 1
+
+
+def pump(condition, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        if condition():
+            return True
+        time.sleep(0.005)
+    return condition()
+
+
+@pytest.fixture
+def make(qapp):
+    made = []
+
+    def factory(service, interval_ms=20):
+        p = Poller(service, interval_ms)
+        r = Receiver()
+        p.snapshot.connect(r.on_snapshot)
+        p.failed.connect(r.on_failed)
+        made.append(p)
+        return p, r
+
+    yield factory
+    for p in made:
+        p.stop()
+        p.wait(2)
+
+
+def test_first_poll_runs_at_once_and_repeats(make):
+    p, r = make(FakeService(), interval_ms=30)
+    p.start()
+    assert pump(lambda: len(r.snapshots) >= 3)
+    assert r.snapshots[0] == "snapshot-1"
+
+
+def test_slow_scan_skips_ticks_then_polls_again(make):
+    svc = FakeService(block=True)
+    p, r = make(svc, interval_ms=10)
+    p.start()
+    assert pump(svc.entered.is_set)
+    pump(lambda: False, timeout=0.3)  # many ticks while blocked
+    assert svc.calls == 1
+    svc.block = False
+    svc.release.set()
+    assert pump(lambda: svc.calls >= 2 and len(r.snapshots) >= 2)
+
+
+def test_skipped_ticks_are_logged_at_debug(make, caplog):
+    caplog.set_level(logging.DEBUG, logger="budbattery.poller")
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=10)
+    p.start()
+    assert pump(svc.entered.is_set)
+    pump(lambda: False, timeout=0.2)
+    svc.block = False
+    svc.release.set()
+    assert any("skipping a poll tick" in r.getMessage() for r in caplog.records)
+
+
+def test_hang_warning_once_per_running_poll(make, caplog, monkeypatch):
+    caplog.set_level(logging.DEBUG, logger="budbattery.poller")
+    clock = [1000.0]
+    monkeypatch.setattr(poller_module, "monotonic", lambda: clock[0])
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=10)
+    p.start()
+    assert pump(svc.entered.is_set)
+    pump(lambda: False, timeout=0.1)
+    clock[0] += poller_module.HANG_WARNING_S + 1
+    pump(lambda: False, timeout=0.2)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    svc.block = False
+    svc.release.set()
+
+
+def test_snapshot_slot_runs_in_the_main_thread(make):
+    p, r = make(FakeService(), interval_ms=1000)
+    p.start()
+    assert pump(lambda: r.snapshots)
+    assert r.threads == [threading.get_ident()]
+
+
+def test_unexpected_exception_is_logged_failed_is_emitted_and_next_tick_polls(make, caplog):
+    svc = FakeService(error=RuntimeError("programming error"))
+    p, r = make(svc, interval_ms=20)
+    p.start()
+    assert pump(lambda: r.failures == 1 and r.snapshots)
+    assert any(
+        rec.exc_info and "programming error" in str(rec.exc_info[1]) for rec in caplog.records
+    )
+
+
+def test_poll_finishing_after_stop_emits_nothing(make):
+    svc = FakeService(block=True)
+    p, r = make(svc, interval_ms=1000)
+    p.start()
+    assert pump(svc.entered.is_set)
+    p.stop()
+    svc.release.set()
+    assert p.wait(5) is True
+    pump(lambda: False, timeout=0.2)
+    assert r.snapshots == [] and r.failures == 0
+
+
+def test_wait_returns_false_while_the_poll_is_blocked(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=1000)
+    p.start()
+    assert pump(svc.entered.is_set)
+    assert p.wait(0.2) is False
+    svc.release.set()
+    assert p.wait(5) is True
+
+
+def test_wait_without_a_poll_returns_true(make):
+    p, _ = make(FakeService())
+    assert p.wait(0.1) is True
+
+
+def test_no_poll_starts_after_stop(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=10)
+    p.stop()
+    p.start()
+    pump(lambda: False, timeout=0.2)
+    assert svc.calls == 0
