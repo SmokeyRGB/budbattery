@@ -69,6 +69,8 @@ class Spies:
 
 
 def run_app(env, backend, spies, **kwargs):
+    quit_when = kwargs.pop("quit_when", lambda: True)
+
     def hook(service):
         spies.on_ready(service)
         # Quit shortly after the first poll has finished, with a safety net.
@@ -79,7 +81,7 @@ def run_app(env, backend, spies, **kwargs):
         def check():
             if state["hit"] or not spies.trays:
                 return
-            if kwargs.get("quit_when", lambda: True)():
+            if quit_when():
                 state["hit"] = True
                 QTimer.singleShot(100, QCoreApplication.quit)
 
@@ -88,7 +90,6 @@ def run_app(env, backend, spies, **kwargs):
         spies.timer = timer
         QTimer.singleShot(15_000, QCoreApplication.quit)
 
-    kwargs.pop("quit_when", None)
     return app_module.run(
         backend,
         env["store"],
