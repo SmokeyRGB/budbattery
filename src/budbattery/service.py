@@ -54,6 +54,7 @@ class Snapshot:
     updated_at: datetime | None  # timestamp of the last successful scan
     error: str | None  # str(BackendError) for diagnostics, not for display
     error_since: datetime | None
+    seq: int = 0  # set by DeviceService._publish; higher = newer (change 06)
 
 
 @dataclass
@@ -94,6 +95,7 @@ class DeviceService:
         self._applied_seq = 0
         self._seeded: set[str] = set()  # tracked MACs whose record was checked (once per session)
         self._logged_state: TrackedState | None = None
+        self._seq = 0
         self._snapshot = self._build()
 
     @property
@@ -380,7 +382,8 @@ class DeviceService:
         )
 
     def _publish(self) -> Snapshot:
-        snapshot = self._build()
+        self._seq += 1
+        snapshot = replace(self._build(), seq=self._seq)
         if snapshot.state != self._logged_state:
             log.info("tracked state %s -> %s", self._logged_state, snapshot.state)
             self._logged_state = snapshot.state

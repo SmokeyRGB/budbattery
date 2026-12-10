@@ -63,6 +63,7 @@ class PopupView:
     show_list: bool
     any_connected: bool
     no_connected_text: str
+    list_heading: str  # heading above the selectable list
     footer_text: str
 
 
@@ -259,6 +260,7 @@ def popup_view(
     failing = failing or (snapshot is not None and snapshot.error is not None)
     footer = fill(QCoreApplication.translate("Popup", "Polling every %1 s"), str(interval_s))
     no_connected = QCoreApplication.translate("Popup", "No devices connected")
+    heading = QCoreApplication.translate("Popup", "Track this device")
     banner = (
         QCoreApplication.translate("Popup", "Can't read Bluetooth devices right now")
         if failing
@@ -277,6 +279,7 @@ def popup_view(
             show_list=False,
             any_connected=False,
             no_connected_text=no_connected,
+            list_heading=heading,
             footer_text=footer,
         )
 
@@ -300,6 +303,7 @@ def popup_view(
         show_list=snapshot.state not in (TrackedState.NO_DEVICES, TrackedState.BLUETOOTH_OFF),
         any_connected=any_connected,
         no_connected_text=no_connected,
+        list_heading=heading,
         footer_text=footer,
     )
 

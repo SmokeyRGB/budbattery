@@ -4,6 +4,9 @@
 
 Uses a temporary config folder, its own lock folder and its own log file, so the real config,
 log and instance lock are never touched and it can run next to the real app.
+
+The popup's device rows can be selected while it runs (change 06). A scripted step that names a
+device to track overrides the selection at its next read.
 """
 
 from __future__ import annotations
