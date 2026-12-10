@@ -85,7 +85,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | 07 | `reminder-rules-engine` | `reminders.py`, pure: rule = level + actions; downward crossing while connected, re-arm on rise, never on stale/disconnected values; one-time follow-up threshold for "Remind again at N%"; default 15% tone rule. Heavily unit-tested. | 03 |
 | 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00, 00b |
 | 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06, 00b |
-| 10 | `settings-and-autostart` | Poll interval, appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
+| 10 | `settings-and-autostart` | Poll interval (adjustable in Settings; confirmed by the owner in the PR #7 review, 2026-12-10; today a constant, `POLL_INTERVAL_MS` in `app.py`), appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
 | 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on the owner's Windows 10 machine. | 10 |
 
 ## Phase 3: History and insight (non-MVP)
