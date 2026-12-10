@@ -7,6 +7,7 @@ the fake and later backends depend on the contract only.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -77,3 +78,11 @@ class Backend(Protocol):
     def read(self) -> Scan:
         """One synchronous scan; raises BackendError when nothing can be read."""
         ...
+
+
+class DeviceEvents(Protocol):
+    """Tells the app when Bluetooth devices or the radio change (change 04b, ADR 0022)."""
+
+    def start(self, on_change: Callable[[], None]) -> bool: ...
+
+    def stop(self) -> None: ...

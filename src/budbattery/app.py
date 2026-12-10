@@ -1,7 +1,7 @@
 """The app process: single instance, logging, Qt, wiring and shutdown (change 04, ADR 0021).
 
 `run()` takes the backend and the config store, so the entry point, the fake runner and the
-tests all use the same wiring.
+tests all use the same wiring. Device-change events trigger polls (change 04b).
 """
 
 from __future__ import annotations
@@ -13,13 +13,14 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QObject, Signal
 from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QApplication
 
 from budbattery import logs
-from budbattery.backend.base import Backend
+from budbattery.backend.base import Backend, DeviceEvents
 from budbattery.backend.cfgmgr import CfgmgrBackend
+from budbattery.backend.device_events import CfgmgrDeviceEvents
 from budbattery.config import Config, ConfigStore, default_config_path
 from budbattery.instance import SingleInstance
 from budbattery.poller import Poller
@@ -32,6 +33,12 @@ log = logging.getLogger(__name__)
 
 POLL_INTERVAL_MS = 30_000
 POLL_WAIT_S = 5.0
+
+
+class _EventBridge(QObject):
+    """Carries a device-change report from a Windows thread to the UI thread (queued)."""
+
+    changed = Signal()
 
 
 def default_lock_dir() -> Path:
@@ -49,8 +56,12 @@ def run(
     debug: bool = False,
     clock: Callable[[], datetime] | None = None,
     on_ready: Callable[[DeviceService], None] | None = None,
+    events: DeviceEvents | None = None,
 ) -> int:
-    """Run the app until it quits; returns the exit code."""
+    """Run the app until it quits; returns the exit code.
+
+    `events=None` means timer-only polling, as in change 04.
+    """
     app = QApplication.instance() or QApplication(sys.argv)
     instance = SingleInstance(lock_dir or default_lock_dir())
     if not instance.acquire():
@@ -73,6 +84,8 @@ def run(
     watcher.start()
     tray = TrayController(app, app.quit, watcher=watcher)
     poller = Poller(service, poll_interval_ms)
+    bridge = _EventBridge()
+    bridge.changed.connect(poller.request_poll)
     poller.snapshot.connect(tray.on_snapshot)
     poller.failed.connect(tray.on_poll_failed)
     if on_ready is not None:
@@ -86,6 +99,8 @@ def run(
             return
         done = True
         poller.stop()
+        if events is not None:
+            events.stop()
         finished = poller.wait(POLL_WAIT_S)
         if not finished:
             log.warning(
@@ -112,6 +127,8 @@ def run(
     app.aboutToQuit.connect(shutdown)
     app.commitDataRequest.connect(save_on_session_end)
     poller.start()
+    if events is not None:
+        events.start(bridge.changed.emit)
     code = app.exec()
     shutdown()  # a no-op after aboutToQuit; covers an exec() that returned without it
     app.aboutToQuit.disconnect(shutdown)
@@ -124,4 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="budbattery")
     parser.add_argument("--debug", action="store_true", help="log at DEBUG level")
     args = parser.parse_args(argv)
-    return run(CfgmgrBackend(), ConfigStore(default_config_path()), debug=args.debug)
+    return run(
+        CfgmgrBackend(),
+        ConfigStore(default_config_path()),
+        debug=args.debug,
+        events=CfgmgrDeviceEvents(),
+    )

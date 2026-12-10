@@ -27,4 +27,4 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0019](0019-device-service.md) | Device service is Qt-free; state precedence, staleness (60 min) and last-seen persistence | Accepted |
 | [0020](0020-design-system-in-code.md) | Design system in code: tokens with a drift test, two font families, tray painter in change 00 | Accepted |
 | [0021](0021-app-runtime.md) | App runtime: single instance (lock file + local socket), poll thread, shutdown and session end, logging | Accepted (2026-12-10, change 04 group 8) |
-| [0022](0022-event-triggered-polls.md) | Event-triggered polls on connect and disconnect (MVP, change 04b); partially supersedes 0002 | Proposed (validated by 04b's spike) |
+| [0022](0022-event-triggered-polls.md) | Event-triggered polls on connect and disconnect (MVP, change 04b); partially supersedes 0002 | Accepted (2026-12-10, change 04b spike) |

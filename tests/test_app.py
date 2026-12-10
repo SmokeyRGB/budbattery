@@ -3,6 +3,7 @@
 import json
 import sys
 import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -10,6 +11,7 @@ from PySide6.QtCore import QCoreApplication, QTimer
 
 from budbattery import app as app_module
 from budbattery import logs
+from budbattery import poller as poller_module
 from budbattery.backend.base import Reading, Scan
 from budbattery.backend.fake import FakeBackend
 from budbattery.config import Config, ConfigStore
@@ -69,6 +71,8 @@ class Spies:
 
 
 def run_app(env, backend, spies, **kwargs):
+    quit_when = kwargs.pop("quit_when", lambda: True)
+
     def hook(service):
         spies.on_ready(service)
         # Quit shortly after the first poll has finished, with a safety net.
@@ -79,7 +83,7 @@ def run_app(env, backend, spies, **kwargs):
         def check():
             if state["hit"] or not spies.trays:
                 return
-            if kwargs.get("quit_when", lambda: True)():
+            if quit_when():
                 state["hit"] = True
                 QTimer.singleShot(100, QCoreApplication.quit)
 
@@ -88,7 +92,6 @@ def run_app(env, backend, spies, **kwargs):
         spies.timer = timer
         QTimer.singleShot(15_000, QCoreApplication.quit)
 
-    kwargs.pop("quit_when", None)
     return app_module.run(
         backend,
         env["store"],
@@ -250,3 +253,103 @@ def test_lock_is_kept_when_a_poll_outlives_shutdown(env, monkeypatch):
         release.set()
     assert code == 0
     assert releases == []
+
+
+class FakeEvents:
+    """A `DeviceEvents` that records start/stop into a shared order list."""
+
+    def __init__(self, order, started=True):
+        self.order = order
+        self.started = started
+        self.on_change = None
+
+    def start(self, on_change):
+        self.order.append(("start",))
+        self.on_change = on_change
+        return self.started
+
+    def stop(self):
+        self.order.append(("stop",))
+
+
+def record_poller_stop(monkeypatch, order):
+    real_stop = poller_module.Poller.stop
+
+    def stop(self):
+        order.append(("poller.stop",))
+        return real_stop(self)
+
+    monkeypatch.setattr(poller_module.Poller, "stop", stop)
+
+
+def test_events_start_once_and_stop_once_after_the_poller_stops(env, monkeypatch):
+    order = []
+    record_poller_stop(monkeypatch, order)
+    events = FakeEvents(order)
+    code = run_app(
+        env, FakeBackend([a_scan()]), Spies(monkeypatch), poll_interval_ms=50, events=events
+    )
+    assert code == 0
+    assert order.count(("start",)) == 1
+    assert order.count(("stop",)) == 1
+    assert order.index(("poller.stop",)) < order.index(("stop",))
+
+
+def test_a_device_change_report_from_another_thread_triggers_a_poll(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    events = FakeEvents([])
+    polls = []
+
+    class Counting(FakeBackend):
+        def read(self):
+            polls.append(1)
+            return super().read()
+
+    state = {"baseline": None, "deadline": None}
+
+    def quit_when():
+        if state["baseline"] is None:
+            if not polls or events.on_change is None:
+                return False
+            state["baseline"] = len(polls)
+            state["deadline"] = time.monotonic() + 2.0
+            threading.Thread(target=events.on_change).start()
+            return False
+        return len(polls) > state["baseline"] or time.monotonic() > state["deadline"]
+
+    code = run_app(
+        env,
+        Counting([a_scan()]),
+        spies,
+        poll_interval_ms=60_000,
+        events=events,
+        quit_when=quit_when,
+    )
+    assert code == 0
+    assert state["baseline"] is not None
+    assert len(polls) > state["baseline"]
+
+
+def test_events_that_fail_to_start_do_not_mark_the_tooltip(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    events = FakeEvents([], started=False)
+    tips = []
+
+    def quit_when():
+        tip = spies.trays[0]._tray.toolTip()
+        if "Example Buds" in tip:
+            tips.append(tip)
+            return True
+        return False
+
+    code = run_app(
+        env,
+        FakeBackend([a_scan()]),
+        spies,
+        poll_interval_ms=60_000,
+        events=events,
+        quit_when=quit_when,
+    )
+    assert code == 0
+    assert tips
+    assert "can't update" not in tips[0]
