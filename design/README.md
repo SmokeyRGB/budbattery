@@ -26,6 +26,7 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 | Tray icon content | Shows the tracked device's level as a number (`84`), painted at runtime. No per-percent assets. |
 | Component states | Default, hover, focus and disabled states of button, toggle, list row, battery bar, subgroup header and the "Track this device" selector are in `components/code.html`. |
 | Designed in 00 | Empty/error states (S2–S8, no scan yet, backend error) in `popup_states/`. Device-list subgroups, the disconnected row style and rows without a last-seen time in `tray_popup/`. Keyboard focus styling, hover and disabled states in `components/`. Tray right-click menu in `tray_menu/`. |
+| Disconnected bar | Devices that are not connected show **no** battery bar, in rows and on the S6 card. The mocks still show a hollow dashed bar; ignore it (owner, 2026-12-10, change 05; [ADR 0023](../adr/0023-no-bar-for-disconnected-devices.md)). |
 | Moved to 00b | Rule editor and rule-row level editing, segmented control states, tone upload states including a bad upload, the "Remind again at N%" picker. |
 
 ## Files
@@ -37,6 +38,6 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 - `reminder_modal_dialog/` — modal reminder dialog.
 - `popup_states/` — popup states S1–S8, "Looking for devices…" and the backend-error look, light and dark.
 - `components/` — component states (default, hover, focus, disabled), light and dark.
-- `tray_menu/` — tray right-click menu. Change 04 ships it as a native `QMenu` (items and order only); change 05 makes it a custom, token-styled menu following this mock (owner, 2026-12-10).
+- `tray_menu/` — tray right-click menu. Shipped by change 05 as a custom, token-styled menu following the taskbar theme (owner, 2026-12-10).
 - `tray_icon/approved.png` — the approved tray icon design (ADR 0020).
 - `tray_icon_states_32px_64px/` — **superseded** by `tray_icon/approved.png`; kept for history.

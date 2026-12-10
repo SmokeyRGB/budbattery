@@ -274,3 +274,45 @@ def test_timer_tick_while_busy_is_skipped_and_leaves_pending_alone(make):
     settle()
     assert svc.calls == 1
     assert p._pending is False
+
+
+# --- refresh (change 05, design D6) ---
+
+
+def test_poll_now_when_idle_polls_at_once_without_a_follow_up(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p.poll_now()
+    assert pump(lambda: svc.calls >= 1)
+    assert not p._follow_up.isActive()
+    settle(0.2)  # 4x the follow-up delay
+    assert svc.calls == 1
+
+
+def test_poll_now_while_busy_queues_exactly_one_more_poll(make, caplog):
+    caplog.set_level(logging.DEBUG, logger="budbattery.poller")
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    try:
+        p.poll_now()
+        assert pump(svc.entered.is_set)
+        p.poll_now()
+        p.poll_now()
+        settle()
+        assert svc.calls == 1
+        assert not p._follow_up.isActive()
+    finally:
+        svc.release.set()
+    assert pump(lambda: svc.calls >= 2)
+    settle(0.2)
+    assert svc.calls == 2
+    assert any("poll queued (refresh)" in r.getMessage() for r in caplog.records)
+
+
+def test_poll_now_after_stop_does_nothing(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000)
+    p.stop()
+    p.poll_now()
+    settle()
+    assert svc.calls == 0

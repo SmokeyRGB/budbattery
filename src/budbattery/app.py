@@ -1,4 +1,4 @@
-"""The app process: single instance, logging, Qt, wiring and shutdown (change 04, ADR 0021).
+"""The app process: single instance, logging, Qt, wiring and shutdown (changes 04 and 05, ADR 0021).
 
 `run()` takes the backend and the config store, so the entry point, the fake runner and the
 tests all use the same wiring. Device-change events trigger polls (change 04b).
@@ -13,8 +13,9 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QObject, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QWindow
+from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 
 from budbattery import logs
@@ -25,8 +26,9 @@ from budbattery.config import Config, ConfigStore, default_config_path
 from budbattery.instance import SingleInstance
 from budbattery.poller import Poller
 from budbattery.service import DeviceService
+from budbattery.ui.popup import PopupController, register_popup
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
-from budbattery.ui.theme import register_fonts
+from budbattery.ui.theme import Theme, assets_dir, register_fonts, register_theme
 from budbattery.ui.tray import TrayController
 
 log = logging.getLogger(__name__)
@@ -78,16 +80,46 @@ def run(
     if not store.path.exists():
         store.save(Config())  # first start: give the owner a file to edit (design D10)
     app.setQuitOnLastWindowClosed(False)
-    register_fonts()
+    theme = Theme(register_fonts())
+    register_theme(theme)
     service = DeviceService(backend, store, **({"clock": clock} if clock else {}))
     watcher = TaskbarThemeWatcher()
     watcher.start()
-    tray = TrayController(app, app.quit, watcher=watcher)
+    popup = PopupController(
+        interval_s=max(1, round(poll_interval_ms / 1000)),
+        tray_geometry=lambda: tray.geometry(),
+        **({"clock": clock} if clock else {}),
+    )
+    register_popup(popup)
+    tray = TrayController(
+        app,
+        app.quit,
+        watcher=watcher,
+        on_open=popup.toggle,
+        on_menu_open=popup.open,
+        on_double_click=popup.double_click,
+    )
     poller = Poller(service, poll_interval_ms)
     bridge = _EventBridge()
     bridge.changed.connect(poller.request_poll)
     poller.snapshot.connect(tray.on_snapshot)
     poller.failed.connect(tray.on_poll_failed)
+    poller.snapshot.connect(popup.on_snapshot)
+    poller.failed.connect(popup.on_poll_failed)
+    popup.refreshRequested.connect(poller.poll_now)
+    popup.quitRequested.connect(app.quit)
+    instance.activated.connect(popup.open)  # the instance already logs the activation
+    engine: QQmlApplicationEngine | None = QQmlApplicationEngine()
+
+    def log_qml_warnings(warnings: list) -> None:
+        for warning in warnings:
+            log.warning("QML: %s", warning.toString())
+
+    engine.warnings.connect(log_qml_warnings)
+    # One event-loop turn after the tray icon is shown, so the icon is not delayed by QML.
+    assets_url = QUrl.fromLocalFile(str(assets_dir()))
+    # The popup is the context object, so the timer dies with it; `e=engine` binds the engine now.
+    QTimer.singleShot(0, popup, lambda e=engine: popup.load(e, assets_url))
     if on_ready is not None:
         on_ready(service)
 
@@ -98,6 +130,7 @@ def run(
         if done:
             return
         done = True
+        popup.close()
         poller.stop()
         if events is not None:
             events.stop()
@@ -134,6 +167,10 @@ def run(
     app.aboutToQuit.disconnect(shutdown)
     app.commitDataRequest.disconnect(save_on_session_end)
     session_anchor.destroy()
+    popup.stop()
+    # QML objects go with the engine. The Theme and the PopupController stay referenced by the
+    # singleton factories until the next register_* call.
+    engine = None
     return code
 
 

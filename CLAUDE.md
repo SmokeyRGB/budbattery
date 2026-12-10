@@ -69,10 +69,10 @@ src/budbattery/
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
-  ui/ tokens.py theme.py tray_icon.py tray.py taskbar_theme.py + qml/ (popup, detail, settings, dialog, components)
+  ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py + qml/ (popup, detail, settings, dialog, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
-spikes/                # not shipped (e.g. qt_popup/, deleted by 05)
+spikes/                # not shipped (e.g. device_events/)
 tools/                 # not shipped (tray icon render sheet and demo)
 ```
 
@@ -120,7 +120,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 
 - **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). The design is fixed in ADR 0020: one bordered tile for every state (level, no level, disconnected, no device, not found, Bluetooth off), Segoe UI digits, `100` condensed, a level bar at every size.
 - **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The same design is used at every size, including 16 px (approved from real renders and the real tray, ADR 0020). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
-- Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted with a hollow dashed bar and "Last seen". Sparkline and time-left are non-MVP and absent until history exists.
+- Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted, without a battery bar, with "Last seen" (ADR 0023). Sparkline and time-left are non-MVP and absent until history exists.
 - Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
 - Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
 - **Localisation:** every user-visible string goes through `qsTr()` (QML) or `self.tr()` (Python/Widgets), extracted with `pyside6-lupdate` into `.ts` files; `%1` placeholders and `%n` plurals, no concatenation. English only for now. Wording of states S1–S8 is in ADR 0016.

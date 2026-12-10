@@ -1,12 +1,15 @@
 """SingleInstance: lock file plus local socket (change 04, spec app-runtime)."""
 
+import os
 import subprocess
 import sys
 import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication
+from PySide6.QtNetwork import QLocalSocket
 
+from budbattery import instance as instance_module
 from budbattery.instance import SingleInstance, server_name
 
 CHILD = """
@@ -165,3 +168,144 @@ def test_two_simultaneous_starts_leave_one_holder(tmp_path, attempt):
             p.stdout.close()
             p.stderr.close()
     assert sorted(results) == ["denied", "held"]
+
+
+RUNNING = """
+import os, sys
+from pathlib import Path
+from PySide6.QtCore import QCoreApplication, QTimer
+from budbattery.instance import SingleInstance
+app = QCoreApplication([])
+inst = SingleInstance(Path(sys.argv[1]))
+assert inst.acquire()
+inst.activated.connect(lambda: (print("activated", flush=True), app.quit()))
+QTimer.singleShot(20000, app.quit)
+print("ready", os.getpid(), flush=True)
+app.exec()
+"""
+
+
+def test_notify_grants_the_foreground_to_the_servers_pid_before_it_asks_to_activate(
+    tmp_path, monkeypatch, qapp
+):
+    events = []
+
+    class RecordingSocket(QLocalSocket):
+        def write(self, data):
+            events.append(("write", bytes(data)))
+            return super().write(data)
+
+    monkeypatch.setattr(instance_module, "QLocalSocket", RecordingSocket)
+    monkeypatch.setattr(
+        instance_module, "_allow_foreground", lambda pid=None: events.append(("allow", pid))
+    )
+    # The running instance is another process, so its pid differs from this one's.
+    proc = subprocess.Popen(
+        [sys.executable, "-c", RUNNING, str(tmp_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        ready = proc.stdout.readline().split()
+        assert ready[0] == "ready", proc.stderr.read()
+        server_pid = int(ready[1])
+        assert server_pid != os.getpid()
+        assert SingleInstance(tmp_path).notify_running() is True
+        assert proc.stdout.readline().strip() == "activated"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+    assert events == [
+        ("write", b"pid?\n"),
+        ("allow", server_pid),
+        ("write", b"activate\n"),
+    ]
+
+
+@pytest.mark.parametrize("reply", [b"", b"garbage", b"pid", b"pid x", b"pid 0", b"pid 1 2"])
+def test_a_malformed_pid_reply_falls_back_to_any_process(instances, tmp_path, monkeypatch, reply):
+    allowed = []
+    answers = iter([reply, b"ok"])
+    monkeypatch.setattr(instance_module, "_ask", lambda socket, message: next(answers))
+    monkeypatch.setattr(instance_module, "_allow_foreground", lambda pid=None: allowed.append(pid))
+    assert instances(tmp_path).acquire() is True
+    assert instances(tmp_path).notify_running() is True
+    assert allowed == [None]  # None selects ASFW_ANY
+
+
+def test_parse_pid():
+    assert instance_module._parse_pid(b"pid 4242") == 4242
+    assert instance_module._parse_pid(b"ok") is None
+
+
+def test_allow_foreground_uses_the_given_pid(monkeypatch):
+    calls = []
+
+    class User32:
+        def AllowSetForegroundWindow(self, pid):  # noqa: N802 (Windows name)
+            calls.append(pid.value)
+            return 1
+
+    class Windll:
+        user32 = User32()
+
+    monkeypatch.setattr(instance_module.sys, "platform", "win32")
+    monkeypatch.setattr(instance_module.ctypes, "windll", Windll(), raising=False)
+    instance_module._allow_foreground(4242)
+    assert calls == [4242]
+
+
+def test_a_bare_activate_in_pieces_still_activates(instances, tmp_path):
+    first = instances(tmp_path)
+    hits = []
+    assert first.acquire() is True
+    first.activated.connect(lambda: hits.append(1))
+    socket = QLocalSocket()
+    socket.connectToServer(server_name(tmp_path / instance_module.LOCK_NAME))
+    assert pump(lambda: socket.state() == QLocalSocket.LocalSocketState.ConnectedState)
+    socket.write(b"acti")
+    socket.flush()
+    assert not pump(lambda: hits, timeout=0.2)  # no newline yet
+    socket.write(b"vate\n")
+    socket.flush()
+    assert pump(lambda: hits)
+    assert pump(lambda: socket.bytesAvailable() > 0)
+    assert bytes(socket.readAll()) == b"ok\n"
+    socket.disconnectFromServer()
+    assert pump(lambda: socket.state() == QLocalSocket.LocalSocketState.UnconnectedState)
+    first.release()
+    pump(lambda: False, timeout=0.1)  # the server side's deleteLater runs before the test ends
+
+
+def test_allow_foreground_asks_windows_for_any_process(monkeypatch):
+    calls = []
+
+    class User32:
+        def AllowSetForegroundWindow(self, pid):  # noqa: N802 (Windows name)
+            calls.append(pid.value)
+            return 1
+
+    class Windll:
+        user32 = User32()
+
+    monkeypatch.setattr(instance_module.sys, "platform", "win32")
+    monkeypatch.setattr(instance_module.ctypes, "windll", Windll(), raising=False)
+    instance_module._allow_foreground()
+    assert calls == [0xFFFFFFFF]
+
+
+def test_allow_foreground_failure_is_ignored(monkeypatch):
+    class User32:
+        def AllowSetForegroundWindow(self, pid):  # noqa: N802 (Windows name)
+            raise OSError("boom")
+
+    class Windll:
+        user32 = User32()
+
+    monkeypatch.setattr(instance_module.sys, "platform", "win32")
+    monkeypatch.setattr(instance_module.ctypes, "windll", Windll(), raising=False)
+    instance_module._allow_foreground()  # does not raise

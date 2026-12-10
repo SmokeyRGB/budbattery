@@ -1,6 +1,7 @@
 """app.run wiring, in-process with a fake backend (change 04, spec app-runtime)."""
 
 import json
+import subprocess
 import sys
 import threading
 import time
@@ -43,11 +44,25 @@ class Spies:
     """Counts `close` and tray `hide` calls and records when the app got its first snapshot."""
 
     def __init__(self, monkeypatch):
+        spies = self
         self.closes = 0
         self.hides = 0
         self.trays = []
+        self.popups = []
+        self.opens = 0
+        real_popup = app_module.PopupController
+
+        class SpyPopup(real_popup):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                spies.popups.append(self)
+
+            def open(self):
+                spies.opens += 1
+                super().open()
+
+        monkeypatch.setattr(app_module, "PopupController", SpyPopup)
         real_tray = app_module.TrayController
-        spies = self
 
         class SpyTray(real_tray):
             def __init__(self, *args, **kwargs):
@@ -353,3 +368,129 @@ def test_events_that_fail_to_start_do_not_mark_the_tooltip(env, monkeypatch):
     assert code == 0
     assert tips
     assert "can't update" not in tips[0]
+
+
+SECOND_START = """
+import sys
+from pathlib import Path
+from PySide6.QtCore import QCoreApplication
+from budbattery.instance import SingleInstance
+app = QCoreApplication([])
+SingleInstance(Path(sys.argv[1])).notify_running()
+"""
+
+
+def test_a_second_start_opens_the_popup(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    sent = []
+
+    def quit_when():
+        if not spies.popups:
+            return False
+        if not sent:  # once, possibly before the QML has loaded (an early open must not be lost)
+            # A real second start is another process, as in test_instance.py: a socket on a
+            # plain Python thread has no event loop and sometimes never delivers the message.
+            sent.append(
+                subprocess.Popen(
+                    [sys.executable, "-c", SECOND_START, str(env["lock"])],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
+        popup = spies.popups[0]
+        return popup.window is not None and popup.is_visible()
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=1000, quit_when=quit_when)
+    sent[0].wait(timeout=20)
+    assert code == 0
+    assert spies.opens >= 1  # quit_when ended the run only once the popup was visible
+    assert "started a second time" in env["log"].read_text(encoding="utf-8")
+
+
+def test_quit_from_the_popup_runs_the_clean_shutdown(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    releases = spy_release(monkeypatch)
+    sent = []
+
+    def quit_when():
+        if spies.popups and spies.popups[0].window is not None and not sent:
+            sent.append(1)
+            QTimer.singleShot(0, spies.popups[0].quitRequested.emit)
+        return False  # only the popup's Quit ends the run (the 15 s net is a failure)
+
+    start = time.monotonic()
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=1000, quit_when=quit_when)
+    assert code == 0
+    assert time.monotonic() - start < 10
+    assert sent and spies.closes == 1 and spies.hides == 1 and releases == [1]
+    assert "stopped" in env["log"].read_text(encoding="utf-8")
+
+
+def test_two_runs_that_quit_at_once_log_no_errors(env, monkeypatch):
+    # The deferred popup load must neither fail nor reach a popup of an earlier run.
+    for _ in range(2):
+        spies = Spies(monkeypatch)
+        loaded = []
+
+        def quit_when(spies=spies, loaded=loaded):
+            popup = spies.popups[0] if spies.popups else None
+            if popup is not None and popup.window is not None:
+                loaded.append(True)  # the load ran before the quit
+            return bool(loaded)
+
+        code = run_app(
+            env, FakeBackend([a_scan()]), spies, poll_interval_ms=1000, quit_when=quit_when
+        )
+        assert code == 0
+        assert loaded
+    log_text = env["log"].read_text(encoding="utf-8")
+    assert "ERROR" not in log_text
+    assert "Traceback" not in log_text
+
+
+def test_the_popup_ages_with_the_injected_clock(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    seen = []
+
+    def quit_when():
+        popup = spies.popups[0] if spies.popups else None
+        card = popup.view["card"] if popup is not None else None
+        if card is not None and card["updatedText"]:
+            seen.append(card["updatedText"])
+            return True
+        return False
+
+    code = run_app(
+        env,
+        FakeBackend([a_scan()]),
+        spies,
+        poll_interval_ms=50,
+        quit_when=quit_when,
+        clock=lambda: T0,
+    )
+    assert code == 0
+    assert seen == ["Updated 0 s ago"]
+
+
+def test_the_footer_interval_is_at_least_one_second(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=500)
+    assert code == 0
+    assert spies.popups[0].view["footerText"] == "Polling every 1 s"
+
+
+def test_shutdown_stops_the_popup_controller(env, monkeypatch):
+    spies = Spies(monkeypatch)
+
+    def quit_when():
+        popup = spies.popups[0] if spies.popups else None
+        if popup is None or popup.window is None:
+            return False
+        if not popup.is_visible():
+            popup.open()
+        return popup.is_visible() and popup.ticker_active()
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, quit_when=quit_when)
+    assert code == 0
+    assert not spies.popups[0].ticker_active()
+    assert spies.popups[0].window is None

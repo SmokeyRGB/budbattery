@@ -93,21 +93,25 @@ class Poller(QObject):
         if self._stopped.is_set():
             return
         self._follow_up.start()
-        if self._busy:
-            self._pending = True
-            log.debug("poll queued (device change)")
-        else:
-            self._start_poll("device change")
+        self._start_or_queue("device change")
+
+    @Slot()
+    def poll_now(self) -> None:
+        """Refresh button: poll now or right after the running poll; no follow-up."""
+        self._start_or_queue("refresh")
 
     @Slot()
     def _on_follow_up(self) -> None:
+        self._start_or_queue("follow-up")
+
+    def _start_or_queue(self, reason: str) -> None:
         if self._stopped.is_set():
             return
         if self._busy:
             self._pending = True
-            log.debug("poll queued (follow-up)")
+            log.debug("poll queued (%s)", reason)
         else:
-            self._start_poll("follow-up")
+            self._start_poll(reason)
 
     def _start_poll(self, reason: str) -> None:
         self._busy = True

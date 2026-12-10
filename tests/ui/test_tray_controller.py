@@ -5,13 +5,13 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
-from PySide6.QtWidgets import QProxyStyle, QSystemTrayIcon
+from PySide6.QtWidgets import QSystemTrayIcon
 
 from budbattery.backend.base import Reading, Scan
 from budbattery.backend.fake import FakeBackend
 from budbattery.config import Config, ConfigStore
 from budbattery.service import DeviceService
-from budbattery.ui import taskbar_theme, tray
+from budbattery.ui import taskbar_theme, tokens, tray
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher, WinRegistration
 from budbattery.ui.tray import TrayController, TrayLook, icon_sizes
 from budbattery.ui.tray_icon import SIZES, TrayVariant
@@ -80,7 +80,7 @@ def world(qapp, monkeypatch):
 def make(qapp, world):
     created = []
 
-    def factory(registration=None, quit_callback=lambda: None, presence=None):
+    def factory(registration=None, quit_callback=lambda: None, presence=None, **kwargs):
         watcher = TaskbarThemeWatcher(registration or FakeRegistration(), lambda: world.light)
         watcher.start()
         controller = TrayController(
@@ -90,6 +90,7 @@ def make(qapp, world):
             theme_reader=lambda: world.light,
             ratio_reader=lambda: world.ratio,
             presence_reader=presence,
+            **kwargs,
         )
         created.append((controller, watcher))
         return controller, watcher
@@ -152,17 +153,54 @@ def test_starts_with_the_looking_for_devices_look(make, world):
     assert world.tooltip_calls[0] == "budbattery — looking for devices"
 
 
-def test_left_click_changes_nothing(make, world):
+def test_left_click_toggles_the_popup_once(make):
+    opened = []
+    controller, _ = make(on_open=lambda: opened.append(1))
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert opened == [1]
+
+
+def test_double_click_alone_calls_only_the_double_click_handler(make):
+    opened, doubled = [], []
+    controller, _ = make(
+        on_open=lambda: opened.append(1), on_double_click=lambda: doubled.append(1)
+    )
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.DoubleClick)
+    assert opened == []
+    assert doubled == [1]
+
+
+def test_a_real_double_click_opens_once_and_keeps_open_once(make):
+    # Windows sends Trigger and then DoubleClick for one double click.
+    opened, doubled = [], []
+    controller, _ = make(
+        on_open=lambda: opened.append(1), on_double_click=lambda: doubled.append(1)
+    )
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.DoubleClick)
+    assert opened == [1]
+    assert doubled == [1]
+
+
+def test_double_click_without_a_handler_does_nothing(make):
+    controller, _ = make()
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.DoubleClick)
+
+
+def test_context_and_middle_click_do_not_toggle(make):
+    opened = []
+    controller, _ = make(on_open=lambda: opened.append(1))
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.Context)
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.MiddleClick)
+    assert opened == []
+
+
+def test_clicks_without_a_handler_do_nothing(make, world):
     controller, _ = make()
     controller.apply(LEVEL_84)
     world.set_icon_calls = 0
-    world.tooltip_calls.clear()
-    for reason in (
-        QSystemTrayIcon.ActivationReason.Trigger,
-        QSystemTrayIcon.ActivationReason.DoubleClick,
-    ):
-        controller._tray.activated.emit(reason)
-    assert world.set_icon_calls == 0 and world.tooltip_calls == []
+    controller._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert world.set_icon_calls == 0
 
 
 def test_on_snapshot_applies_the_look(make, world):
@@ -382,18 +420,29 @@ def test_unchanged_sizes_do_not_repaint(make, world, qapp):
 # -- menu ----------------------------------------------------------------------------------------
 
 
-def test_menu_has_only_quit_and_triggering_it_quits(make):
+def test_menu_has_open_and_quit_and_triggering_them_calls_back(make):
     calls = []
-    controller, _ = make(quit_callback=lambda: calls.append(1))
+    controller, _ = make(
+        quit_callback=lambda: calls.append("quit"), on_menu_open=lambda: calls.append("open")
+    )
     actions = controller.menu.actions()
-    assert [a.text() for a in actions] == ["Quit"]
+    assert [a.text() for a in actions] == ["Open budbattery", "", "Quit"]
     actions[0].trigger()
-    assert calls == [1]
+    actions[2].trigger()
+    assert calls == ["open", "quit"]
 
 
-def test_menu_keeps_the_native_style(make):
-    controller, _ = make()
-    assert not isinstance(controller.menu.style(), QProxyStyle)
+def test_menu_follows_a_taskbar_theme_change(make, world):
+    reg = FakeRegistration()
+    controller, _ = make(reg)  # world.light is False at the start
+    assert tokens.DARK.on_surface in controller.menu.styleSheet()
+    world.light = True
+    reg.callback()
+    assert tokens.LIGHT.on_surface in controller.menu.styleSheet()
+    assert tokens.DARK.on_surface not in controller.menu.styleSheet()
+    world.light = False
+    reg.callback()
+    assert tokens.DARK.on_surface in controller.menu.styleSheet()
 
 
 # -- unexpected poll failure ---------------------------------------------------------------------

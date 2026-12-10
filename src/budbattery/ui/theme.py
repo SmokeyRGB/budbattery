@@ -9,9 +9,10 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, Qt, Signal, SignalInstance, Slot
 from PySide6.QtGui import QFontDatabase, QGuiApplication
-from PySide6.QtQml import qmlRegisterSingletonInstance
+from PySide6.QtQml import QQmlEngine, qmlRegisterSingletonType
 
 from budbattery.ui import tokens
+from budbattery.ui.text import camel
 
 logger = logging.getLogger(__name__)
 
@@ -51,17 +52,12 @@ def register_fonts(assets: Path | None = None) -> set[str]:
     return loaded
 
 
-def _camel(name: str) -> str:
-    head, *rest = name.split("_")
-    return head + "".join(part.capitalize() for part in rest)
-
-
 def _system_is_dark() -> bool:
     return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
 class Theme(QObject):
-    """Tokens for QML: current palette, type, spacing, radii, motion and focus ring."""
+    """Tokens for QML: current palette, type, spacing, radii, sizes, motion and focus ring."""
 
     modeChanged = Signal()
     themeChanged = Signal()
@@ -118,7 +114,7 @@ class Theme(QObject):
 
     def _get_color(self) -> dict[str, str]:
         return {
-            _camel(f.name): getattr(self._palette(), f.name)
+            camel(f.name): getattr(self._palette(), f.name)
             for f in dataclasses.fields(tokens.Palette)
         }
 
@@ -133,7 +129,7 @@ class Theme(QObject):
     def _get_type(self) -> dict[str, dict[str, Any]]:
         out = {}
         for name, s in tokens.TYPE.items():
-            out[_camel(name)] = {
+            out[camel(name)] = {
                 "family": s.family if s.family in self._families else tokens.FALLBACK_FAMILY,
                 "pixelSize": s.size_px,
                 "weight": s.weight,
@@ -144,14 +140,20 @@ class Theme(QObject):
         return out
 
     def _get_space(self) -> dict[str, int]:
-        return {_camel(k): v for k, v in tokens.SPACING.items()}
+        return {camel(k): v for k, v in tokens.SPACING.items()}
 
     def _get_radius(self) -> dict[str, int]:
-        return {_camel(k): v for k, v in tokens.RADII.items()}
+        return {camel(k): v for k, v in tokens.RADII.items()}
+
+    def _get_size(self) -> dict[str, int | float]:
+        return {camel(k): v for k, v in tokens.SIZES.items()}
+
+    def _get_shadow_color(self) -> str:
+        return tokens.SHADOW_COLOUR
 
     def _get_motion(self) -> dict[str, dict[str, Any]]:
         return {
-            _camel(k): {"duration": m.duration_ms, "delay": m.delay_ms, "bezier": list(m.bezier)}
+            camel(k): {"duration": m.duration_ms, "delay": m.delay_ms, "bezier": list(m.bezier)}
             for k, m in tokens.MOTION.items()
         }
 
@@ -162,9 +164,30 @@ class Theme(QObject):
     type = Property("QVariantMap", _get_type, constant=True)
     space = Property("QVariantMap", _get_space, constant=True)
     radius = Property("QVariantMap", _get_radius, constant=True)
+    size = Property("QVariantMap", _get_size, constant=True)
+    shadowColor = Property(str, _get_shadow_color, constant=True)  # noqa: N815 (QML name)
     motion = Property("QVariantMap", _get_motion, constant=True)
 
 
+_current: dict[str, Theme] = {}
+_registered = False
+
+
+def _theme_factory(_engine: QQmlEngine) -> Theme:
+    theme = _current["theme"]
+    # Python keeps ownership; otherwise a destroyed engine would delete the object.
+    QQmlEngine.setObjectOwnership(theme, QQmlEngine.ObjectOwnership.CppOwnership)
+    return theme
+
+
 def register_theme(theme: Theme) -> None:
-    """Expose `theme` to QML as `import Budbattery 1.0` -> `Theme`."""
-    qmlRegisterSingletonInstance(Theme, "Budbattery", 1, 0, "Theme", theme)
+    """Expose `theme` to QML as `import Budbattery 1.0` -> `Theme`.
+
+    Safe to call once per app run: the type registers once per process, and the latest theme
+    is served to engines created afterwards.
+    """
+    global _registered
+    _current["theme"] = theme
+    if not _registered:
+        qmlRegisterSingletonType(Theme, "Budbattery", 1, 0, "Theme", _theme_factory)
+        _registered = True

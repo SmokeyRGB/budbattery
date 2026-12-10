@@ -1,19 +1,20 @@
-"""Tray status: what the notification-area icon and tooltip show for a service snapshot
-(change 04, ADR 0016 and 0020)."""
+"""Tray status: what the notification-area icon and tooltip show for a service snapshot, and
+the clicks and menu that open the popup (changes 04 and 05, ADR 0016 and 0020)."""
 
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QCoreApplication, QObject, QTimer, Slot
-from PySide6.QtGui import QAction, QGuiApplication
-from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+from PySide6.QtCore import QCoreApplication, QObject, QRect, QTimer, Slot
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QSystemTrayIcon
 
 from budbattery.service import Snapshot, TrackedState
+from budbattery.ui.popup import has_position
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
+from budbattery.ui.text import fill
 from budbattery.ui.tray_icon import (
     MIN_SIZE_PX,
     SIZES,
@@ -21,6 +22,7 @@ from budbattery.ui.tray_icon import (
     make_tray_qicon,
     taskbar_uses_light_theme,
 )
+from budbattery.ui.tray_menu import TrayMenu
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +40,6 @@ _VARIANTS = {
     TrackedState.NOT_FOUND: TrayVariant.NOT_FOUND,
     TrackedState.BLUETOOTH_OFF: TrayVariant.BLUETOOTH_OFF,
 }
-_PLACEHOLDER = re.compile(r"%(\d)")
 
 
 @dataclass(frozen=True)
@@ -48,30 +49,24 @@ class TrayLook:
     tooltip: str
 
 
-def _fill(template: str, *args: str) -> str:
-    """Replace `%1`, `%2`, ... in one pass, so an argument is never expanded again."""
-    return _PLACEHOLDER.sub(lambda m: args[int(m.group(1)) - 1], template)
-
-
 def _state_tooltip(state: TrackedState, name: str, level: int | None) -> str:
-    tr = QCoreApplication.translate
     if state in (TrackedState.LIVE, TrackedState.STALE):
-        return _fill(tr("Tray", "%1 — %2%"), name, str(level))
+        return fill(QCoreApplication.translate("Tray", "%1 — %2%"), name, str(level))
     if state is TrackedState.NO_LEVEL:
-        return _fill(tr("Tray", "%1 — no level yet"), name)
+        return fill(QCoreApplication.translate("Tray", "%1 — no level yet"), name)
     if state is TrackedState.NOTHING_TRACKED:
-        return tr("Tray", "budbattery — no device tracked")
+        return QCoreApplication.translate("Tray", "budbattery — no device tracked")
     if state is TrackedState.NO_DEVICES:
-        return tr("Tray", "budbattery — no Bluetooth devices found")
+        return QCoreApplication.translate("Tray", "budbattery — no Bluetooth devices found")
     if state is TrackedState.DISCONNECTED:
-        return _fill(tr("Tray", "%1 — not connected"), name)
+        return fill(QCoreApplication.translate("Tray", "%1 — not connected"), name)
     if state is TrackedState.NOT_FOUND:
-        return _fill(tr("Tray", "%1 — not found"), name)
-    return tr("Tray", "budbattery — Bluetooth is off")
+        return fill(QCoreApplication.translate("Tray", "%1 — not found"), name)
+    return QCoreApplication.translate("Tray", "budbattery — Bluetooth is off")
 
 
 def _with_error(text: str) -> str:
-    return _fill(QCoreApplication.translate("Tray", "%1 · can't update"), text)
+    return fill(QCoreApplication.translate("Tray", "%1 · can't update"), text)
 
 
 def _utf16_len(text: str) -> int:
@@ -83,13 +78,12 @@ def tray_look(snapshot: Snapshot | None, *, failing: bool = False) -> TrayLook:
 
     `failing` marks an unexpected poll failure the snapshot does not know about.
     """
-    tr = QCoreApplication.translate
     failing = failing or (snapshot is not None and snapshot.error is not None)
     if snapshot is None or snapshot.state is None:
         if failing:
-            text = tr("Tray", "budbattery — can't read Bluetooth devices")
+            text = QCoreApplication.translate("Tray", "budbattery — can't read Bluetooth devices")
         else:
-            text = tr("Tray", "budbattery — looking for devices")
+            text = QCoreApplication.translate("Tray", "budbattery — looking for devices")
         return TrayLook(TrayVariant.NO_DEVICE, None, text)
 
     state = snapshot.state
@@ -131,7 +125,11 @@ def _primary_ratio() -> float:
 
 
 class TrayController(QObject):
-    """Owns the `QSystemTrayIcon`: icon, tooltip, menu; repaints only when something changed."""
+    """Owns the `QSystemTrayIcon`: icon, tooltip, menu, clicks; repaints only on change.
+
+    `on_open` is called for a left click (toggle), `on_double_click` for the double click that
+    follows it, `on_menu_open` for the menu's "Open budbattery".
+    """
 
     def __init__(
         self,
@@ -142,10 +140,15 @@ class TrayController(QObject):
         theme_reader: Callable[[], bool] = taskbar_uses_light_theme,
         ratio_reader: Callable[[], float] = _primary_ratio,
         presence_reader: Callable[[], bool] | None = None,
+        on_open: Callable[[], None] | None = None,
+        on_menu_open: Callable[[], None] | None = None,
+        on_double_click: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self._app = app
         self._theme_reader = theme_reader
+        self._on_open = on_open
+        self._on_double_click = on_double_click
         self._ratio_reader = ratio_reader
         self._light = theme_reader()
         self._look = tray_look(None)
@@ -161,11 +164,7 @@ class TrayController(QObject):
         self._reshow_ticks = 0
         self._reshow_seen_missing = False
         self._tray.activated.connect(self._on_activated)
-        quit_text = QCoreApplication.translate("Tray", "Quit")
-        self._menu = QMenu()
-        self._quit = QAction(quit_text, self._menu)
-        self._quit.triggered.connect(lambda _checked=False: quit_callback())
-        self._menu.addAction(self._quit)
+        self._menu = TrayMenu(on_menu_open or (lambda: None), quit_callback, light=self._light)
         self._tray.setContextMenu(self._menu)
 
         self._screen = None
@@ -200,8 +199,12 @@ class TrayController(QObject):
         self._render()
 
     @property
-    def menu(self) -> QMenu:
+    def menu(self) -> TrayMenu:
         return self._menu
+
+    def geometry(self) -> QRect:
+        """The icon's rectangle in screen pixels; empty while Windows has no position for it."""
+        return self._tray.geometry()
 
     def hide(self) -> None:
         self._reshow_timer.stop()
@@ -209,8 +212,7 @@ class TrayController(QObject):
 
     def _tray_has_position(self) -> bool:
         """Windows reports the icon's position, but none while Explorer rebuilds the tray."""
-        geometry = self._tray.geometry()
-        return geometry.width() > 1 and geometry.height() > 1
+        return has_position(self._tray.geometry())
 
     def _on_theme_read(self, light: bool) -> None:
         if light == self._light:
@@ -221,6 +223,7 @@ class TrayController(QObject):
         # Design D6 "Explorer restores an old icon": after a theme switch Explorer drops the tray
         # icons and later restores its stale copy, so the icon is sent again once it is back.
         self._light = light
+        self._menu.set_light(light)
         self._render()
         self._reshow_ticks = 0
         self._reshow_seen_missing = False
@@ -263,7 +266,19 @@ class TrayController(QObject):
         self._render()
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
-        log.debug("tray icon activated: %s (no action until change 05)", reason)
+        if reason is QSystemTrayIcon.ActivationReason.Trigger:
+            log.debug("tray icon clicked; toggling the popup")
+            if self._on_open is not None:
+                self._on_open()
+        elif reason is QSystemTrayIcon.ActivationReason.DoubleClick:
+            # Windows sends Trigger, then DoubleClick, for one double click. The Trigger already
+            # opened the popup and the second mouse-down took its focus away, so the popup is
+            # told to stay open instead of toggling again.
+            log.debug("tray icon double-clicked; keeping the popup open")
+            if self._on_double_click is not None:
+                self._on_double_click()
+        else:
+            log.debug("tray icon activated: %s (ignored)", reason)
 
     # -- output -------------------------------------------------------------------------------
 
