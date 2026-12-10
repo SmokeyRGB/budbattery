@@ -1001,7 +1001,7 @@ def test_close_and_poll_from_two_threads_do_not_raise(store):
 def test_service_and_config_import_no_qt():
     code = (
         "import sys\n"
-        "import budbattery.service, budbattery.config\n"
+        "import budbattery.service, budbattery.config, budbattery.backend.device_events\n"
         "bad = sorted(m for m in sys.modules if m.split('.')[0].startswith(('PySide', 'Qt')))\n"
         "assert not bad, bad\n"
     )

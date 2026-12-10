@@ -61,8 +61,8 @@ def pump(condition, timeout=5.0):
 def make(qapp):
     made = []
 
-    def factory(service, interval_ms=20):
-        p = Poller(service, interval_ms)
+    def factory(service, interval_ms=20, follow_up_ms=60_000):
+        p = Poller(service, interval_ms, follow_up_ms)
         r = Receiver()
         p.snapshot.connect(r.on_snapshot)
         p.failed.connect(r.on_failed)
@@ -174,3 +174,103 @@ def test_no_poll_starts_after_stop(make):
     p.start()
     pump(lambda: False, timeout=0.2)
     assert svc.calls == 0
+
+
+# --- triggered polls (change 04b, ADR 0022) ---
+
+
+def settle(seconds=0.15):
+    pump(lambda: False, timeout=seconds)
+
+
+def test_request_poll_when_idle_polls_exactly_once(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 1)
+    settle()
+    assert svc.calls == 1
+
+
+def test_request_poll_while_busy_queues_exactly_one_more_poll(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000)
+    try:
+        p.request_poll()
+        assert pump(svc.entered.is_set)
+        p.request_poll()
+        settle()
+        assert svc.calls == 1
+    finally:
+        svc.release.set()
+    assert pump(lambda: svc.calls >= 2)
+    settle()
+    assert svc.calls == 2
+
+
+def test_burst_of_requests_collapses_to_queued_plus_follow_up(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=60_000)
+    try:
+        p.request_poll()
+        assert pump(svc.entered.is_set)
+        for _ in range(4):
+            p.request_poll()
+    finally:
+        svc.release.set()
+    assert pump(lambda: svc.calls >= 2)
+    settle()
+    assert svc.calls == 2  # the follow-up is far away
+    p._on_follow_up()
+    assert pump(lambda: svc.calls >= 3)
+    settle()
+    assert svc.calls == 3
+
+
+def test_follow_up_polls_once_after_the_delay(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 2)
+    settle(0.2)
+    assert svc.calls == 2
+
+
+def test_a_second_request_pushes_the_follow_up_back(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=1_000)
+    p.request_poll()
+    pump(lambda: False, timeout=0.3)
+    p.request_poll()
+    assert p._follow_up.remainingTime() > 800  # restarted, not 700 left
+
+
+def test_stop_drops_the_follow_up_and_the_queued_poll(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    try:
+        p.request_poll()
+        assert pump(svc.entered.is_set)
+        p.request_poll()  # queued, and the follow-up is armed
+        p.stop()
+    finally:
+        svc.release.set()
+    assert p.wait(5) is True
+    settle(0.15)  # 3x the follow-up delay
+    assert svc.calls == 1
+
+
+def test_timer_tick_while_busy_is_skipped_and_leaves_pending_alone(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000)
+    try:
+        p.request_poll()
+        assert pump(svc.entered.is_set)
+        p._tick()
+        assert p._pending is False
+    finally:
+        svc.release.set()
+    assert p.wait(5) is True
+    settle()
+    assert svc.calls == 1
+    assert p._pending is False
