@@ -14,11 +14,11 @@ The configuration SHALL be one UTF-8 JSON file named `config.json` in a `budbatt
 - **THEN** `%APPDATA%\budbattery\config.json` exists and holds the tracked MAC
 
 ### Requirement: Defaults when no file exists
-When the configuration file does not exist, the configuration SHALL load with an empty tracked set and no last-seen records, and no file SHALL be created until something is saved.
+When the configuration file does not exist, the configuration SHALL load with an empty tracked set and no last-seen records. Loading SHALL NOT create the file. The app writes the defaults once at start (capability `app-runtime`, "Config file created on first start").
 
 #### Scenario: Fresh start
-- **WHEN** the app starts for the first time
-- **THEN** nothing is tracked and no configuration file is written
+- **WHEN** the configuration is loaded for the first time and the file does not exist
+- **THEN** nothing is tracked and loading has not created the file
 
 ### Requirement: Tracked device set storage
 The tracked set SHALL be stored as a list of MACs in the form `AA:BB:CC:DD:EE:FF`. Loading SHALL first normalise each entry and each record key (upper case, `-` replaced by `:`), then drop any entry that is still not a valid MAC, with a warning, and keep the rest. An empty list SHALL mean nothing is tracked.

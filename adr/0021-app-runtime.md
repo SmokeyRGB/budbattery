@@ -1,11 +1,11 @@
 # 0021: App runtime: single instance, polling, shutdown, logging
 
-Status: Accepted (2026-12-10). The owner checked the real tray, the taskbar theme switch, a scaling change, a second start, an Explorer restart and a simulated session end in change 04, group 8 (`openspec/changes/04-tray-icon/validation.md`). Proposed on 2026-12-09.
+Status: Accepted (2026-12-10). The owner checked the real tray, the taskbar theme switch, a scaling change, a second start, an Explorer restart and a simulated session end in change 04, group 8 (`openspec/changes/archive/2026-12-10-04-tray-icon/validation.md`). Proposed on 2026-12-09.
 
 Adds to [0019](0019-device-service.md) and [0020](0020-design-system-in-code.md). Replaces nothing in them.
 
 ## Context
-Changes 00 to 03 built the backend, the Qt-free `DeviceService` ([0019](0019-device-service.md)) and the tray painter ([0020](0020-design-system-in-code.md)). Change 04 is the first runnable app. 0019 left it the timer, the worker thread, the Qt signals, the logging set-up (with the de-duplication of the backend's conflict warning) and the call to `close()` on quit and session end. The design is in `openspec/changes/04-tray-icon/design.md`; this ADR records the decisions and the rejected alternatives.
+Changes 00 to 03 built the backend, the Qt-free `DeviceService` ([0019](0019-device-service.md)) and the tray painter ([0020](0020-design-system-in-code.md)). Change 04 is the first runnable app. 0019 left it the timer, the worker thread, the Qt signals, the logging set-up (with the de-duplication of the backend's conflict warning) and the call to `close()` on quit and session end. The design is in `openspec/changes/archive/2026-12-10-04-tray-icon/design.md`; this ADR records the decisions and the rejected alternatives.
 
 ## Decision
 - **Poll cadence.** One poll at start, then every 30 s (a constant; `app.run` takes it as a parameter for the fake runner). A tick that arrives while a poll runs is skipped; a WARNING is logged once when a poll has run for more than 120 s.
