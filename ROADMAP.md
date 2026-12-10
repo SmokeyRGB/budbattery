@@ -8,6 +8,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - `02-backend-model`: implemented and archived (`openspec/changes/archive/2026-12-09-02-backend-model/`); PR #4 merged on 2026-12-09. Adds `Reading`, `Scan`, `Backend`, `CfgmgrBackend` and `FakeBackend`. The owner validated the battery-node rule on 2026-12-09 (`openspec/changes/archive/2026-12-09-02-backend-model/validation.md`); ADR 0018 records the contract and the rules. Main specs: `openspec/specs/battery-backend/` (new) and `bluetooth-device-probe` (ranking). Carry-over for 03: keep the last value seen per device across scans (a scan with the radio off can return an older stored value).
 - `03-device-service`: implemented and archived (`openspec/changes/archive/2026-12-09-03-device-service/`); PR #5 merged on 2026-12-09. Adds the Qt-free `DeviceService` (states S1–S8, per-device memory, persisted last-seen record) and `ConfigStore` (`%APPDATA%\budbattery\config.json`); ADR 0019. Validated against the real backend on 2026-12-09 (`validation.md` in the archive). Main specs: `openspec/specs/device-service/` and `openspec/specs/app-config/` (both new). Next: change 00 (owner, 2026-12-09).
 - `00-design-system-adoption`: implemented and archived (`openspec/changes/archive/2026-12-09-00-design-system-adoption/`); PR #6. The owner split it on 2026-12-09 into 00 (MVP) and 00b (reminder screens); the tray icon painter moved into 00. Owner approvals on 2026-12-09: tray icon, Qt popup spike on Windows 10, MVP screen mocks (`validation.md` in the archive). ADR 0010 and ADR 0020 Accepted. Main specs: `openspec/specs/ui-theme/`, `openspec/specs/tray-icon-rendering/` and `openspec/specs/asset-licensing/` (all new). Next: 04 (tray) or 00b (reminder screens).
+- `04-tray-icon`: implemented on branch `feat/04-tray-icon`, pending commit, PR and archive. All tasks done; the owner's checks passed on 2026-12-10 (`openspec/changes/04-tray-icon/validation.md`); ADR 0021 Accepted; code review (high) findings fixed with the owner's approval. Found in the checks: Explorer restores a stale tray icon about 15 s after a theme switch (fixed by re-sending it), and the custom tray menu moves to 05. Adds the runnable app: single instance, polling off the UI thread, tray icon and tooltip for every state, taskbar-theme following, logging. Owner check 8.2 on 2026-12-10 added task 6.5 (write the default `config.json` at first start) and the new change 04b (`event-based-updates`), which comes next.
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
@@ -23,9 +24,10 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - Real MACs/names from the owner's machine must not be committed.
 - Every shipped asset needs a recorded open licence (`assets/LICENSES.md`).
 - 00's Qt spike is blocked until 01's `pyproject.toml` is on main.
-- The persisted last-seen time lags after a crash while the tracked device is connected (it is written only on value changes, disconnects, tracking and `close()`; ADR 0019). Change 04 must call `close()` on quit and session end.
-- `DeviceService` saves `config.json` (with `fsync`) while holding its lock, so a UI-thread `snapshot` read can wait for the disk. Change 04 must read snapshots from the emitted signal, not the property, or move saves out of the lock (03 fourth review, finding 9).
-- The config file has a single writer only once change 04's single-instance check exists; until then the last write wins (atomic replace prevents corruption only).
+- The persisted last-seen time lags after a crash while the tracked device is connected (it is written only on value changes, disconnects, tracking and `close()`; ADR 0019). Resolved by change 04: `close()` runs on quit and on session end (ADR 0021).
+- `DeviceService` saves `config.json` (with `fsync`) while holding its lock, so a UI-thread `snapshot` read can wait for the disk. Resolved by change 04: the UI reads snapshots only from the poller's signal (03 fourth review, finding 9; ADR 0021).
+- The config file has a single writer: resolved by change 04's single-instance check (ADR 0021); the lock is also kept while a poll outlives shutdown.
+- `WM_QUERYENDSESSION` delivery to a tray-only Qt app is unverified (change 04, ADR 0021). Checked with synthetic messages on a test instance in task 6.3, and on the owner's real running app in task 8.5 (2026-12-10): the save fired and the app kept running. A real sign-out or shutdown was not run (the owner chose the simulated check on 2026-12-10); confirm on the next natural sign-out or shutdown.
 - LGPL Qt (PySide6) with PyInstaller `--onefile` makes replacing the Qt libraries hard; change 11 must handle it.
 - Windows 11 tray icon rendering and transparent windows are unverified (no machine).
 
@@ -72,7 +74,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 |---|---|---|---|
 | 03 | `device-service` | `service.py`: latest state per device across scans, staleness (60 min), last-seen value and time, persisted tracked MAC set and tracked devices' last-seen records (`config.py`, JSON; empty means nothing tracked), publishes S1–S8 as immutable snapshots. Qt-free (ADR 0019). | 02 |
 | 04 | `tray-icon` | `__main__.py` with single-instance check; `tray.py`: wires the 00 painter (`ui/tray_icon.py`) into `QSystemTrayIcon`, listens for taskbar-theme changes, tooltip, basic menu (quit); renders S1–S3 and S6–S8 in the icon and tooltip; QTimer polling and worker thread calling the service, Qt signal bridge for its snapshots, logging setup incl. de-duplicating the backend conflict warning, `close()` on quit and session end (ADR 0019). Fake backend first, then real. | 03, 00 |
-| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. No sparkline, no time-left. Deletes `spikes/qt_popup/` (the 00 spike). | 04, 00 |
+| 04b | `event-based-updates` | ADR 0022 (Proposed). Poll at once when Windows reports a Bluetooth device connecting or disconnecting, instead of waiting up to 30 s (owner, 2026-12-10, after 04's check 8.2). Starts with a spike on the owner's machine: log which `CM_Register_Notification` events (device interface arrival and removal) arrive on connect and disconnect, and how long until the battery property holds the level; fall back to WinRT `BluetoothDevice.ConnectionStatusChanged` only if cfgmgr gives no usable signal. Then: one poll on the event, a follow-up poll a few seconds later, the 30 s timer kept as a safety net. | 04 |
+| 05 | `popup-card` | Frameless QML popup near the taskbar: renders S1–S8, the tracked device card (name, percent, bar, "Updated Ns ago"), stale and disconnected states, and the read-only grouped device list. Custom, token-styled tray menu with "Open budbattery" and "Quit", replacing 04's native menu (owner, 2026-12-10; notes in 04 design D7). No sparkline, no time-left. Deletes `spikes/qt_popup/` (the 00 spike). | 04, 00 |
 | 06 | `device-selection` | Adds only the "Track this device" selector to the popup list; persistence sits in 03. Missing tracked device shown as not found. Tray follows the tracked device. | 05 |
 
 ## Phase 2: Reminders and settings
@@ -82,7 +85,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | 07 | `reminder-rules-engine` | `reminders.py`, pure: rule = level + actions; downward crossing while connected, re-arm on rise, never on stale/disconnected values; one-time follow-up threshold for "Remind again at N%"; default 15% tone rule. Heavily unit-tested. | 03 |
 | 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. | 07, 04, 00, 00b |
 | 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06, 00b |
-| 10 | `settings-and-autostart` | Poll interval, appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
+| 10 | `settings-and-autostart` | Poll interval (adjustable in Settings; confirmed by the owner in the PR #7 review, 2026-12-10; today a constant, `POLL_INTERVAL_MS` in `app.py`), appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
 | 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on the owner's Windows 10 machine. | 10 |
 
 ## Phase 3: History and insight (non-MVP)
@@ -97,7 +100,6 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 ## Later (not scheduled)
 
 - `multi-device-tracking`: several tracked devices, tray choice, per-device rules.
-- `event-based-updates`: `CM_Register_Notification` instead of polling.
 - `ble-backend`: `bleak`, Battery Service 0x2A19, for devices without HFP.
 - `charging-state`: only if the spike finds a reliable flag.
 - `missing-enumerator-tolerance` (found by the change 02 code review, 2026-12-09): `list_bluetooth_instance_ids` asks for each of `BTHENUM`, `BTHHFENUM`, `BTHLE`, `BTHLEDEVICE`. If Windows returns an error for an enumerator that does not exist on a machine (e.g. no BLE radio), every scan fails with `BackendError`. Unverified: needs the CONFIGRET Windows returns for an unknown enumerator, from a machine without one. Fix: treat that code as an empty list. Should land before packaging (11).

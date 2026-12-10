@@ -26,7 +26,7 @@ from budbattery.ui.theme import assets_dir
 SIZES = (16, 20, 24, 32)
 MIN_SIZE_PX = 16
 MIN_FONT_PX = 6
-_PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 
 
 class TrayVariant(StrEnum):
@@ -344,7 +344,7 @@ def taskbar_uses_light_theme() -> bool:
     try:
         import winreg
 
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _PERSONALIZE_KEY) as key:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PERSONALIZE_KEY) as key:
             value, _ = winreg.QueryValueEx(key, "SystemUsesLightTheme")
     except (OSError, ImportError):
         return False

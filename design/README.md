@@ -37,6 +37,6 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 - `reminder_modal_dialog/` — modal reminder dialog.
 - `popup_states/` — popup states S1–S8, "Looking for devices…" and the backend-error look, light and dark.
 - `components/` — component states (default, hover, focus, disabled), light and dark.
-- `tray_menu/` — tray right-click menu (items and order only).
+- `tray_menu/` — tray right-click menu. Change 04 ships it as a native `QMenu` (items and order only); change 05 makes it a custom, token-styled menu following this mock (owner, 2026-12-10).
 - `tray_icon/approved.png` — the approved tray icon design (ADR 0020).
 - `tray_icon_states_32px_64px/` — **superseded** by `tray_icon/approved.png`; kept for history.

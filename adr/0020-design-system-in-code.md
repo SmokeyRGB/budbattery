@@ -42,6 +42,7 @@ S-state mapping (change 04 applies it):
 
 | State | Variant |
 |---|---|
+| No scan yet (before the first successful scan, change 04) | no device |
 | S1, S4 | level |
 | S2 | no level |
 | S3, S5 | no device |

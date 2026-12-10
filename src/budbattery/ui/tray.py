@@ -1,0 +1,279 @@
+"""Tray status: what the notification-area icon and tooltip show for a service snapshot
+(change 04, ADR 0016 and 0020)."""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Slot
+from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from budbattery.service import Snapshot, TrackedState
+from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
+from budbattery.ui.tray_icon import (
+    MIN_SIZE_PX,
+    SIZES,
+    TrayVariant,
+    make_tray_qicon,
+    taskbar_uses_light_theme,
+)
+
+log = logging.getLogger(__name__)
+
+TOOLTIP_MAX = 127  # Windows limit for a notification-area tooltip, in UTF-16 units
+RESHOW_CHECK_MS = 1_000  # after a theme change: how often to look for the restored tray icon
+RESHOW_LIMIT_MS = 60_000  # re-send at the latest this long after the theme change (design D6)
+
+_VARIANTS = {
+    TrackedState.LIVE: TrayVariant.LEVEL,
+    TrackedState.STALE: TrayVariant.LEVEL,
+    TrackedState.NO_LEVEL: TrayVariant.NO_LEVEL,
+    TrackedState.NOTHING_TRACKED: TrayVariant.NO_DEVICE,
+    TrackedState.NO_DEVICES: TrayVariant.NO_DEVICE,
+    TrackedState.DISCONNECTED: TrayVariant.DISCONNECTED,
+    TrackedState.NOT_FOUND: TrayVariant.NOT_FOUND,
+    TrackedState.BLUETOOTH_OFF: TrayVariant.BLUETOOTH_OFF,
+}
+_PLACEHOLDER = re.compile(r"%(\d)")
+
+
+@dataclass(frozen=True)
+class TrayLook:
+    variant: TrayVariant
+    level: int | None
+    tooltip: str
+
+
+def _fill(template: str, *args: str) -> str:
+    """Replace `%1`, `%2`, ... in one pass, so an argument is never expanded again."""
+    return _PLACEHOLDER.sub(lambda m: args[int(m.group(1)) - 1], template)
+
+
+def _state_tooltip(state: TrackedState, name: str, level: int | None) -> str:
+    tr = QCoreApplication.translate
+    if state in (TrackedState.LIVE, TrackedState.STALE):
+        return _fill(tr("Tray", "%1 — %2%"), name, str(level))
+    if state is TrackedState.NO_LEVEL:
+        return _fill(tr("Tray", "%1 — no level yet"), name)
+    if state is TrackedState.NOTHING_TRACKED:
+        return tr("Tray", "budbattery — no device tracked")
+    if state is TrackedState.NO_DEVICES:
+        return tr("Tray", "budbattery — no Bluetooth devices found")
+    if state is TrackedState.DISCONNECTED:
+        return _fill(tr("Tray", "%1 — not connected"), name)
+    if state is TrackedState.NOT_FOUND:
+        return _fill(tr("Tray", "%1 — not found"), name)
+    return tr("Tray", "budbattery — Bluetooth is off")
+
+
+def _with_error(text: str) -> str:
+    return _fill(QCoreApplication.translate("Tray", "%1 · can't update"), text)
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def tray_look(snapshot: Snapshot | None, *, failing: bool = False) -> TrayLook:
+    """The icon variant, level and tooltip for a snapshot; `None` = no poll result yet.
+
+    `failing` marks an unexpected poll failure the snapshot does not know about.
+    """
+    tr = QCoreApplication.translate
+    failing = failing or (snapshot is not None and snapshot.error is not None)
+    if snapshot is None or snapshot.state is None:
+        if failing:
+            text = tr("Tray", "budbattery — can't read Bluetooth devices")
+        else:
+            text = tr("Tray", "budbattery — looking for devices")
+        return TrayLook(TrayVariant.NO_DEVICE, None, text)
+
+    state = snapshot.state
+    entry = snapshot.tracked
+    name = entry.name if entry is not None else ""
+    level = None
+    if state in (TrackedState.LIVE, TrackedState.STALE, TrackedState.DISCONNECTED):
+        level = entry.battery if entry is not None else None
+
+    def compose(shown_name: str) -> str:
+        text = _state_tooltip(state, shown_name, level)
+        return _with_error(text) if failing else text
+
+    tooltip = compose(name)
+    if _utf16_len(tooltip) > TOOLTIP_MAX:
+        budget = max(0, TOOLTIP_MAX - _utf16_len(compose("")) - 1)  # 1 for "…"
+        used = 0
+        prefix = []
+        for char in name:  # by code point, so a surrogate pair is never split
+            used += _utf16_len(char)
+            if used > budget:
+                break
+            prefix.append(char)
+        tooltip = compose("".join(prefix) + "…")
+    return TrayLook(_VARIANTS[state], level, tooltip)
+
+
+def icon_sizes(device_pixel_ratio: float) -> tuple[int, ...]:
+    """`SIZES` plus 16 x the primary screen's ratio (rounded), so Windows never scales."""
+    extra = round(MIN_SIZE_PX * device_pixel_ratio)
+    if extra >= MIN_SIZE_PX and extra not in SIZES:
+        return tuple(sorted((*SIZES, extra)))
+    return SIZES
+
+
+def _primary_ratio() -> float:
+    screen = QGuiApplication.primaryScreen()
+    return screen.devicePixelRatio() if screen is not None else 1.0
+
+
+class TrayController(QObject):
+    """Owns the `QSystemTrayIcon`: icon, tooltip, menu; repaints only when something changed."""
+
+    def __init__(
+        self,
+        app: QGuiApplication,
+        quit_callback: Callable[[], None],
+        *,
+        watcher: TaskbarThemeWatcher | None = None,
+        theme_reader: Callable[[], bool] = taskbar_uses_light_theme,
+        ratio_reader: Callable[[], float] = _primary_ratio,
+        presence_reader: Callable[[], bool] | None = None,
+    ) -> None:
+        super().__init__()
+        self._app = app
+        self._theme_reader = theme_reader
+        self._ratio_reader = ratio_reader
+        self._light = theme_reader()
+        self._look = tray_look(None)
+        self._last_snapshot: Snapshot | None = None
+        self._shown: tuple | None = None  # (variant, level, light, sizes) of the current icon
+        self._shown_tooltip: str | None = None
+
+        self._tray = QSystemTrayIcon(self)
+        self._presence_reader = presence_reader or self._tray_has_position
+        self._reshow_timer = QTimer(self)
+        self._reshow_timer.setInterval(RESHOW_CHECK_MS)
+        self._reshow_timer.timeout.connect(self._reshow_tick)
+        self._reshow_ticks = 0
+        self._reshow_seen_missing = False
+        self._tray.activated.connect(self._on_activated)
+        quit_text = QCoreApplication.translate("Tray", "Quit")
+        self._menu = QMenu()
+        self._quit = QAction(quit_text, self._menu)
+        self._quit.triggered.connect(lambda _checked=False: quit_callback())
+        self._menu.addAction(self._quit)
+        self._tray.setContextMenu(self._menu)
+
+        self._screen = None
+        app.primaryScreenChanged.connect(self._on_primary_screen_changed)
+        self._watch_screen(app.primaryScreen())
+        self._watcher = watcher
+        if watcher is not None:
+            watcher.notified.connect(self._on_theme_read)
+        self._render()
+        self._tray.show()
+
+    # -- inputs -------------------------------------------------------------------------------
+
+    @Slot(object)
+    def on_snapshot(self, snapshot: Snapshot | None) -> None:
+        """A new snapshot: also re-read the theme and the screen ratio (catches missed signals)."""
+        self._last_snapshot = snapshot
+        self._look = tray_look(snapshot)
+        light = self._theme_reader()
+        if light != self._light:
+            self._apply_theme(light)
+        else:
+            self._render()
+
+    @Slot()
+    def on_poll_failed(self) -> None:
+        """An unexpected poll failure: keep icon and level, mark the tooltip."""
+        self.apply(tray_look(self._last_snapshot, failing=True))
+
+    def apply(self, look: TrayLook) -> None:
+        self._look = look
+        self._render()
+
+    @property
+    def menu(self) -> QMenu:
+        return self._menu
+
+    def hide(self) -> None:
+        self._reshow_timer.stop()
+        self._tray.hide()
+
+    def _tray_has_position(self) -> bool:
+        """Windows reports the icon's position, but none while Explorer rebuilds the tray."""
+        geometry = self._tray.geometry()
+        return geometry.width() > 1 and geometry.height() > 1
+
+    def _on_theme_read(self, light: bool) -> None:
+        if light == self._light:
+            return  # another setting under the personalisation key changed
+        self._apply_theme(light)
+
+    def _apply_theme(self, light: bool) -> None:
+        # Design D6 "Explorer restores an old icon": after a theme switch Explorer drops the tray
+        # icons and later restores its stale copy, so the icon is sent again once it is back.
+        self._light = light
+        self._render()
+        self._reshow_ticks = 0
+        self._reshow_seen_missing = False
+        self._reshow_timer.start()  # restarts a running check
+
+    def _reshow_tick(self) -> None:
+        self._reshow_ticks += 1
+        present = self._presence_reader()
+        if not present:
+            self._reshow_seen_missing = True
+        restored = present and self._reshow_seen_missing
+        if restored or self._reshow_ticks * RESHOW_CHECK_MS >= RESHOW_LIMIT_MS:
+            self._reshow_timer.stop()
+            if restored:
+                log.debug("tray icon shown again after a theme change; setting it again")
+            else:
+                log.debug("theme change: no tray rebuild seen; setting the icon again")
+            self._force_render()
+
+    def _force_render(self) -> None:
+        self._shown = None
+        self._shown_tooltip = None
+        self._render()
+
+    def _on_primary_screen_changed(self, screen) -> None:
+        self._watch_screen(screen)
+        self._render()
+
+    def _watch_screen(self, screen) -> None:
+        if self._screen is not None:
+            try:
+                self._screen.logicalDotsPerInchChanged.disconnect(self._on_dpi_changed)
+            except (RuntimeError, TypeError):
+                pass  # the old screen is already gone
+        self._screen = screen
+        if screen is not None:
+            screen.logicalDotsPerInchChanged.connect(self._on_dpi_changed)
+
+    def _on_dpi_changed(self, *_args: object) -> None:
+        self._render()
+
+    def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        log.debug("tray icon activated: %s (no action until change 05)", reason)
+
+    # -- output -------------------------------------------------------------------------------
+
+    def _render(self) -> None:
+        look = self._look
+        sizes = icon_sizes(self._ratio_reader())
+        key = (look.variant, look.level, self._light, sizes)
+        if key != self._shown:
+            self._tray.setIcon(make_tray_qicon(look.variant, look.level, self._light, sizes=sizes))
+            self._shown = key
+        if look.tooltip != self._shown_tooltip:
+            self._tray.setToolTip(look.tooltip)
+            self._shown_tooltip = look.tooltip

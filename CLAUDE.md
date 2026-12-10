@@ -57,12 +57,16 @@ Planned layout (create files only when a change needs them, YAGNI):
 pyproject.toml
 assets/ (fonts, icons as SVG, tones) + LICENSES.md
 src/budbattery/
-  __main__.py        # QApplication, single-instance check (QLocalServer/QLocalSocket)
+  __main__.py        # entry point (`--debug`), calls app.main()
+  app.py             # run(): single instance, logging, QApplication, wiring, shutdown
+  instance.py        # single instance (QLockFile + QLocalServer/QLocalSocket)
+  poller.py          # QTimer + worker thread per poll, snapshot signal
+  logs.py            # log file, exception hooks, conflict-warning de-duplication
   backend/ base.py cfgmgr.py winrt_status.py fake.py
-  service.py         # state, tracked set, S1–S8 snapshots (Qt-free; 04 adds timer/thread/signals)
+  service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
-  ui/ tokens.py theme.py tray_icon.py tray.py + qml/ (popup, detail, settings, dialog, components)
+  ui/ tokens.py theme.py tray_icon.py tray.py taskbar_theme.py + qml/ (popup, detail, settings, dialog, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 spikes/                # not shipped (e.g. qt_popup/, deleted by 05)
@@ -127,9 +131,10 @@ tools/                 # not shipped (tray icon render sheet and demo)
 |---|---|
 | MVP | cfgmgr32 backend, connected check, tray icon with number, tooltip |
 | MVP | Device list + select one tracked device (persisted); popup with its card; polling |
+| MVP | Immediate update when a device connects or disconnects (`CM_Register_Notification`, change 04b; the poll timer stays as a safety net) |
 | 2 | Reminder rules (level + actions), default 15% tone, remind-again; settings + autostart |
 | 3 | SQLite history, chart, per-device time-left estimate; connect/disconnect notifications |
-| later | Multi-device tracking; event-based updates (`CM_Register_Notification`); BLE backend (`bleak`, Battery Service 0x2A19) |
+| later | Multi-device tracking; BLE backend (`bleak`, Battery Service 0x2A19) |
 
 ## Tooling and conventions
 
