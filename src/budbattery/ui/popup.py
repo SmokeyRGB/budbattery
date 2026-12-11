@@ -166,6 +166,7 @@ class PopupController(QObject):
     countsChanged = Signal()
     refreshRequested = Signal()
     quitRequested = Signal()
+    trackRequested = Signal(str)
 
     def __init__(
         self,
@@ -185,6 +186,7 @@ class PopupController(QObject):
         self._cursor_pos = cursor_pos
         self._snapshot: Snapshot | None = None
         self._failing = False
+        self._pending_track: str | None = None  # selection sent, not yet seen in a snapshot
         self._window: QObject | None = None
         self._open_pending = False  # open() arrived before the QML had loaded
         self._anchor: tuple[QRect, QRect, QRect, int, int] | None = None
@@ -237,6 +239,8 @@ class PopupController(QObject):
     @Slot(object)
     def on_snapshot(self, snapshot: Snapshot) -> None:
         self._snapshot = snapshot
+        if self._pending_track in snapshot.tracked_macs:
+            self._pending_track = None
         self._failing = False
         self._rebuild()
 
@@ -254,6 +258,20 @@ class PopupController(QObject):
     @Slot()
     def refresh(self) -> None:
         self.refreshRequested.emit()
+
+    @Slot(str)
+    def track(self, mac: str) -> None:
+        """A row was activated: ask to track `mac` if it is a listed device other than the
+        tracked one (change 06, design D2)."""
+        snapshot = self._snapshot
+        if snapshot is None or mac not in {d.mac for d in snapshot.devices}:
+            logger.debug("ignoring a selection of an unlisted device")
+            return
+        current = self._pending_track or next(iter(snapshot.tracked_macs), None)
+        if mac == current:
+            return
+        self._pending_track = mac
+        self.trackRequested.emit(mac)
 
     @Slot()
     def quit(self) -> None:

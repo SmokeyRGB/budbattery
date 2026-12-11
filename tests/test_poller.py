@@ -11,6 +11,15 @@ from budbattery import poller as poller_module
 from budbattery.poller import Poller
 
 
+class Snap(str):
+    """A fake snapshot: compares like its text, carries a `seq` like the real Snapshot."""
+
+    def __new__(cls, text, seq):
+        obj = super().__new__(cls, text)
+        obj.seq = seq
+        return obj
+
+
 class FakeService:
     def __init__(self, block=False, error=None):
         self.release = threading.Event()
@@ -18,6 +27,7 @@ class FakeService:
         self.block = block
         self.error = error
         self.calls = 0
+        self.seq = 0
 
     def poll(self):
         self.calls += 1
@@ -27,7 +37,8 @@ class FakeService:
         if self.error is not None:
             err, self.error = self.error, None
             raise err
-        return f"snapshot-{self.calls}"
+        self.seq += 1
+        return Snap(f"snapshot-{self.calls}", self.seq)
 
 
 class Receiver(QObject):
@@ -316,3 +327,90 @@ def test_poll_now_after_stop_does_nothing(make):
     p.poll_now()
     settle()
     assert svc.calls == 0
+
+
+class TrackService(FakeService):
+    def __init__(self):
+        super().__init__()
+        self.track_release = threading.Event()
+        self.track_entered = threading.Event()
+        self.track_block = False
+        self.track_threads = []
+
+    def track(self, mac):
+        self.track_threads.append(threading.get_ident())
+        self.track_entered.set()
+        if self.track_block and not self.track_release.wait(10):
+            raise AssertionError("track was never released")
+        if mac == "bad":
+            raise ValueError("invalid MAC")
+        self.seq += 1
+        return Snap(f"tracked-{mac}", self.seq)
+
+
+def test_track_runs_off_the_caller_thread_and_emits(make):
+    svc = TrackService()
+    svc.track_block = True
+    p, r = make(svc)
+    mac = "02:00:00:00:00:01"
+    p.track(mac)  # returns while track() is still blocked
+    assert svc.track_entered.wait(2)
+    assert r.snapshots == []
+    svc.track_release.set()
+    assert pump(lambda: r.snapshots == [f"tracked-{mac}"])
+    assert svc.track_threads[0] != threading.get_ident()
+    assert r.threads == [threading.get_ident()]
+
+
+def test_track_invalid_mac_logs_and_emits_nothing(make, caplog):
+    p, r = make(TrackService())
+    p.track("bad")
+    assert pump(lambda: "tracking bad failed" in caplog.text)
+    assert r.snapshots == [] and r.failures == 0
+
+
+def test_two_quick_tracks_apply_and_emit_in_call_order(make):
+    svc = TrackService()
+    svc.track_block = True
+    p, r = make(svc)
+    p.track("A")
+    p.track("B")  # must wait for A
+    assert svc.track_entered.wait(2)
+    pump(lambda: False, timeout=0.1)
+    assert len(svc.track_threads) == 1
+    svc.track_release.set()
+    assert pump(lambda: r.snapshots == ["tracked-A", "tracked-B"])
+
+
+def test_an_older_snapshot_arriving_late_is_dropped(make):
+    p, r = make(FakeService())
+    p._result.emit(Snap("new", 5))
+    p._result.emit(Snap("old", 4))
+    assert pump(lambda: r.snapshots == ["new"])
+    pump(lambda: False, timeout=0.1)
+    assert r.snapshots == ["new"]
+    p._result.emit(Snap("newer", 6))
+    assert pump(lambda: r.snapshots == ["new", "newer"])
+
+
+def test_track_after_stop_does_nothing(make):
+    svc = TrackService()
+    p, r = make(svc)
+    p.stop()
+    p.track("A")
+    pump(lambda: False, timeout=0.2)
+    assert svc.track_threads == [] and r.snapshots == []
+
+
+def test_wait_joins_a_running_track_thread(make):
+    svc = TrackService()
+    svc.track_block = True
+    p, r = make(svc)
+    p.track("A")
+    assert svc.track_entered.wait(2)
+    p.stop()
+    assert p.wait(0.1) is False
+    svc.track_release.set()
+    assert p.wait(2) is True
+    pump(lambda: False, timeout=0.1)
+    assert r.snapshots == []  # stopped before it finished: nothing is emitted

@@ -350,3 +350,19 @@ def test_the_dash_for_a_missing_level_goes_through_translation(qapp):
     finally:
         QCoreApplication.removeTranslator(translator)
     assert row.percent_text == "n/a"
+
+
+def test_list_heading_and_row_identity():
+    on = entry(MAC1, "Example Buds", tracked=True)
+    off = entry(MAC2, "Example Speaker", connected=False, battery=60, tracked=False)
+    v = view(snap(TrackedState.LIVE, on, [on, off]))
+    assert v.list_heading == "Track this device"
+    assert (v.connected_rows[0].mac, v.connected_rows[0].tracked) == (MAC1, True)
+    assert (v.not_connected_rows[0].mac, v.not_connected_rows[0].tracked) == (MAC2, False)
+    assert view(None).list_heading == "Track this device"
+
+
+def test_tracked_not_connected_row_is_marked_tracked():
+    off = entry(MAC2, "Example Speaker", connected=False, battery=60, tracked=True)
+    row = view(snap(TrackedState.DISCONNECTED, off, [off])).not_connected_rows[0]
+    assert row.tracked and row.muted

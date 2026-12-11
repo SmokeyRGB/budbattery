@@ -108,6 +108,7 @@ def run(
     poller.failed.connect(popup.on_poll_failed)
     popup.refreshRequested.connect(poller.poll_now)
     popup.quitRequested.connect(app.quit)
+    popup.trackRequested.connect(poller.track)
     instance.activated.connect(popup.open)  # the instance already logs the activation
     engine: QQmlApplicationEngine | None = QQmlApplicationEngine()
 
@@ -137,8 +138,8 @@ def run(
         finished = poller.wait(POLL_WAIT_S)
         if not finished:
             log.warning(
-                "a poll is still running after %.0f s; saving without waiting and keeping "
-                "the single-instance lock until exit",
+                "a poll or device selection is still running after %.0f s; saving without waiting "
+                "and keeping the single-instance lock until exit",
                 POLL_WAIT_S,
             )
         service.close()

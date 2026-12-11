@@ -7,6 +7,13 @@ slots of objects that live in the UI thread. A daemon thread cannot block proces
 
 A device-change request polls at once or right after the running poll, plus one follow-up poll
 (change 04b, ADR 0022).
+
+Selecting a device runs `DeviceService.track()` on its own short thread, because that call writes
+the config file under the service lock (change 06, design D3).
+
+Both kinds of thread emit through a private signal; the UI thread passes a snapshot on only when
+it is not older (by `Snapshot.seq`) than the last one passed on, so a poll that finished before a
+selection cannot overwrite it.
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ class Poller(QObject):
     snapshot = Signal(object)
     failed = Signal()
     done = Signal()
+    _result = Signal(object)
 
     def __init__(
         self,
@@ -44,6 +52,7 @@ class Poller(QObject):
         self._busy_since = 0.0
         self._warned = False
         self._thread: threading.Thread | None = None
+        self._track_threads: list[threading.Thread] = []  # touched only in the UI thread
         self._timer = QTimer(self)
         self._timer.setInterval(interval_ms)
         self._timer.timeout.connect(self._tick)
@@ -52,6 +61,8 @@ class Poller(QObject):
         self._follow_up.setInterval(follow_up_ms)
         self._follow_up.timeout.connect(self._on_follow_up)
         self.done.connect(self._on_done)
+        self._result.connect(self._deliver)
+        self._last_seq = -1  # touched only in the UI thread
 
     def start(self) -> None:
         """Poll at once, then every interval."""
@@ -66,12 +77,13 @@ class Poller(QObject):
         self._pending = False
 
     def wait(self, timeout_s: float) -> bool:
-        """Join the running poll thread; False when it is still running after `timeout_s`."""
-        thread = self._thread
-        if thread is None:
-            return True
-        thread.join(timeout_s)
-        return not thread.is_alive()
+        """Join the running poll and track threads; False when one is still running after
+        `timeout_s` (in total)."""
+        deadline = monotonic() + timeout_s
+        threads = [t for t in (self._thread, *self._track_threads) if t is not None]
+        for thread in threads:
+            thread.join(max(0.0, deadline - monotonic()))
+        return not any(t.is_alive() for t in threads)
 
     @Slot()
     def _tick(self) -> None:
@@ -99,6 +111,42 @@ class Poller(QObject):
     def poll_now(self) -> None:
         """Refresh button: poll now or right after the running poll; no follow-up."""
         self._start_or_queue("refresh")
+
+    @Slot(str)
+    def track(self, mac: str) -> None:
+        """Track `mac` on a worker thread and emit the resulting snapshot (change 06)."""
+        if self._stopped.is_set():
+            return
+        self._track_threads = [t for t in self._track_threads if t.is_alive()]
+        # Each request waits for the one before it: the last selection is applied and emitted last.
+        previous = self._track_threads[-1] if self._track_threads else None
+        thread = threading.Thread(
+            target=self._track_work, args=(mac, previous), name="track", daemon=True
+        )
+        self._track_threads.append(thread)
+        thread.start()
+
+    def _track_work(self, mac: str, previous: threading.Thread | None) -> None:
+        if previous is not None:
+            previous.join()
+        try:
+            snapshot = self._service.track(mac)
+        except Exception:
+            log.exception("tracking %s failed", mac)
+            return
+        if not self._stopped.is_set():
+            self._result.emit(snapshot)
+
+    @Slot(object)
+    def _deliver(self, snapshot) -> None:
+        """Runs in the UI thread: pass on only snapshots newer than the last one passed on, so a
+        poll that finished before a selection cannot overwrite it (change 06, review finding)."""
+        if snapshot.seq < self._last_seq:
+            log.debug("dropping an older snapshot (%d < %d)", snapshot.seq, self._last_seq)
+            return
+        self._last_seq = snapshot.seq
+        if not self._stopped.is_set():
+            self.snapshot.emit(snapshot)
 
     @Slot()
     def _on_follow_up(self) -> None:
@@ -130,7 +178,7 @@ class Poller(QObject):
                 self.failed.emit()
         else:
             if not self._stopped.is_set():
-                self.snapshot.emit(snapshot)
+                self._result.emit(snapshot)
         finally:
             if not self._stopped.is_set():
                 self.done.emit()

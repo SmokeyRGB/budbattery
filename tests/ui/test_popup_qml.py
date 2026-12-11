@@ -4,8 +4,21 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QRect, QUrl
+import shiboken6
+from PySide6.QtCore import (
+    Q_ARG,
+    QCoreApplication,
+    QEvent,
+    QMetaObject,
+    QObject,
+    QPointF,
+    QRect,
+    Qt,
+    QUrl,
+)
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from budbattery.service import DeviceEntry, Snapshot, TrackedState
@@ -82,6 +95,7 @@ class Env:
     def reset(self):
         self.now[0] = NOW
         self.controller._snapshot = None
+        self.controller._pending_track = None
         self.controller._failing = False
         self.controller._rebuild()
 
@@ -942,3 +956,249 @@ def test_focusing_a_subgroup_header_below_the_viewport_scrolls_down_to_it(env):
     _focus(not_connected)
     top = not_connected.property("y") - flick.property("contentY")
     assert 0 <= top and top + not_connected.property("height") <= view_height + 1e-6
+
+
+# --- change 06: selecting a device ---
+
+
+def _rows(env):
+    return [r for r in _device_rows(env) if r.objectName() == "deviceRow"]
+
+
+def _find(item, name):
+    from PySide6.QtCore import QObject
+
+    found = [o for o in item.findChildren(QObject) if o.objectName() == name]
+    assert len(found) == 1, name
+    return found[0]
+
+
+def _row_named(env, name):
+    for r in _rows(env):
+        if r.property("row")["name"] == name:
+            return r
+    raise AssertionError(name)
+
+
+def _as_item(obj):
+    return shiboken6.wrapInstance(shiboken6.getCppPointer(obj)[0], QQuickItem)
+
+
+def _scene_point(env, item, fx=0.5, fy=0.5):
+    """Position in the window of a point of `item` (fractions of its size)."""
+    q = _as_item(item)
+    return q.mapToScene(QPointF(q.width() * fx, q.height() * fy)).toPoint()
+
+
+def _click_row(env, row):
+    from PySide6.QtCore import Qt
+
+    QTest.mouseClick(
+        env.window,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        _scene_point(env, row),
+    )
+
+
+@pytest.fixture
+def requests(env):
+    got = []
+    env.controller.trackRequested.connect(got.append)
+    yield got
+    env.controller.trackRequested.disconnect(got.append)
+
+
+def _open_s1(env):
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    env.controller._ticker.stop()
+    QTest.qWait(450)
+    # "Not connected" is collapsed while a device is connected: expand it
+    env.window.setProperty("notConnectedExpanded", True)
+    QTest.qWait(30)
+
+
+def test_rows_show_radio_and_selected_fill_for_the_tracked_row_only(env):
+    _open_s1(env)
+    by_name = {r.property("row")["name"]: r for r in _rows(env)}
+    assert set(by_name) == {"Example Buds", "Example Speaker", "Example Headset"}
+    for name, row in by_name.items():
+        tracked = name == "Example Buds"
+        assert _find(row, "rowRadio").property("name") == (
+            "radio_button_checked" if tracked else "radio_button_unchecked"
+        )
+        fill = row.property("color")
+        assert (fill.alpha() > 0.5) == tracked  # only the tracked row has a fill (others: none)
+    assert env.warnings[env.warnings_before :] == []
+
+
+def test_heading_text(env):
+    _open_s1(env)
+    assert _find(env.window, "listHeading").property("text") == "Track this device"
+
+
+def test_click_selects_the_row_s_device(env, requests):
+    _open_s1(env)
+    _click_row(env, _row_named(env, "Example Speaker"))
+    assert requests == [MAC % 2]
+
+
+def test_click_on_the_tracked_row_changes_nothing(env, requests):
+    _open_s1(env)
+    _click_row(env, _row_named(env, "Example Buds"))
+    assert requests == []
+
+
+@pytest.mark.parametrize("key", ["Key_Return", "Key_Enter", "Key_Space"])
+def test_keys_select_the_focused_row(env, requests, key):
+    from PySide6.QtCore import Qt
+
+    _open_s1(env)
+    row = _row_named(env, "Example Headset")
+    QMetaObject.invokeMethod(row, "forceActiveFocus")
+    assert row.property("activeFocus") is True
+    QTest.keyClick(env.window, getattr(Qt.Key, key))
+    assert requests == [MAC % 3]
+
+
+def test_a_drag_that_scrolls_the_list_does_not_select(env, requests):
+    from PySide6.QtCore import QPoint, Qt
+
+    many = [entry(n, f"Example Device {n:02d}", connected=False, battery=50) for n in range(1, 41)]
+    env.controller.on_snapshot(snap(TrackedState.NOTHING_TRACKED, None, many))
+    env.controller.open()
+    env.controller._ticker.stop()
+    QTest.qWait(450)
+    env.window.setProperty("maxHeight", 500)
+    QTest.qWait(50)
+    row = _rows(env)[3]
+    p = _scene_point(env, row)
+    QTest.mousePress(env.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p)
+    for dy in range(-10, -120, -10):
+        QTest.mouseMove(env.window, p + QPoint(0, dy))
+        QTest.qWait(5)
+    QTest.mouseRelease(
+        env.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p + QPoint(0, -110)
+    )
+    assert requests == []
+
+
+def test_a_snapshot_between_pointing_and_clicking_selects_what_is_under_the_pointer(env, requests):
+    _open_s1(env)
+    a = entry(1, "Example Buds", tracked=True)
+    b = entry(4, "Example Aardvark")  # sorts above "Example Buds"
+    env.controller.on_snapshot(snap(TrackedState.LIVE, a, [a, b]))
+    QTest.qWait(30)
+    _click_row(env, _row_named(env, "Example Buds"))
+    _click_row(env, _row_named(env, "Example Aardvark"))
+    assert requests == [MAC % 4]
+
+
+def test_tab_goes_from_refresh_to_the_first_row(env):
+    from PySide6.QtCore import Qt
+
+    _open_s1(env)
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Refresh
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Connected header
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # first row
+    first = _rows(env)[0]
+    assert first.property("activeFocus") is True
+    assert first.property("mouseFocused") is False
+
+
+def test_a_tabbed_to_row_scrolls_into_view(env):
+    from PySide6.QtCore import QObject, Qt
+
+    many = [entry(n, f"Example Device {n:02d}", connected=False, battery=50) for n in range(1, 41)]
+    env.controller.on_snapshot(snap(TrackedState.NOTHING_TRACKED, None, many))
+    env.controller.open()
+    env.controller._ticker.stop()
+    QTest.qWait(450)
+    env.window.setProperty("maxHeight", 500)
+    QTest.qWait(50)
+    for _ in range(1 + 1 + 1 + 30):  # Refresh, Connected header, Not connected header, rows
+        QTest.keyClick(env.window, Qt.Key.Key_Tab)
+    rows = [r for r in _rows(env) if r.property("activeFocus")]
+    assert len(rows) == 1
+    row = rows[0]
+    flick = next(o for o in env.window.findChildren(QObject) if o.objectName() == "deviceList")
+
+    top = _as_item(row).mapToItem(_as_item(flick), QPointF(0, 0)).y()
+    # `top` is relative to the viewport (mapToItem accounts for contentY)
+    assert top >= -0.5 and top + row.property("height") <= flick.property("height") + 0.5
+
+
+def _key_press(key, text, autorep):
+    return QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text, autorep)
+
+
+def test_an_auto_repeated_key_does_not_select_again(env, requests):
+    _open_s1(env)
+    row = _row_named(env, "Example Headset")
+    QMetaObject.invokeMethod(row, "forceActiveFocus")
+    assert row.property("activeFocus") is True
+    event = _key_press(Qt.Key.Key_Space, " ", True)
+    QCoreApplication.sendEvent(env.window, event)
+    assert requests == []
+    assert event.isAccepted()  # does not propagate either
+    QTest.keyClick(env.window, Qt.Key.Key_Space)
+    assert requests == [MAC % 3]
+
+
+def test_a_key_press_after_a_mouse_click_shows_the_focus_ring_on_a_row(env, requests):
+    _open_s1(env)
+    row = _row_named(env, "Example Speaker")
+    _click_row(env, row)
+    assert row.property("mouseFocused") is True
+    QTest.keyClick(env.window, Qt.Key.Key_Shift)
+    assert row.property("mouseFocused") is False
+
+
+def test_a_key_press_after_a_mouse_press_shows_the_focus_ring_on_refresh(env):
+    _open_s1(env)
+    refresh = _by_icon(env, "refresh")
+    QTest.mousePress(
+        env.window,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        _scene_point(env, refresh),
+    )
+    QTest.mouseRelease(
+        env.window,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        _scene_point(env, refresh),
+    )
+    assert refresh.property("mouseFocused") is True
+    QTest.keyClick(env.window, Qt.Key.Key_Shift)
+    assert refresh.property("mouseFocused") is False
+
+
+def test_esc_still_closes_the_popup_with_a_row_focused(env):
+    _open_s1(env)
+    row = _row_named(env, "Example Headset")
+    QMetaObject.invokeMethod(row, "forceActiveFocus")
+    assert row.property("activeFocus") is True
+    QTest.keyClick(env.window, Qt.Key.Key_Escape)
+    QTest.qWait(300)
+    assert not env.window.isVisible()
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_the_tracked_row_text_is_legible_on_its_fill(env, mode):
+    from budbattery.ui import tokens
+
+    previous = env.theme.mode
+    try:
+        _open_s1(env)
+        env.theme.mode = mode
+        QTest.qWait(30)
+        expected = (tokens.LIGHT if mode == "light" else tokens.DARK).on_primary_container
+        by_name = {r.property("row")["name"]: r for r in _rows(env)}
+        tracked = _find(by_name["Example Buds"], "rowName").property("color")
+        other = _find(by_name["Example Speaker"], "rowName").property("color")
+        assert tracked.name().upper() == expected.upper()
+        assert other.name().upper() != expected.upper()
+    finally:
+        env.theme.mode = previous

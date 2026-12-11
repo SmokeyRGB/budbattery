@@ -494,3 +494,32 @@ def test_shutdown_stops_the_popup_controller(env, monkeypatch):
     assert code == 0
     assert not spies.popups[0].ticker_active()
     assert spies.popups[0].window is None
+
+
+def test_selecting_a_device_in_the_popup_tracks_it_and_saves_it(env, monkeypatch):
+    mac2 = "02:00:00:00:00:02"
+    scan = Scan(
+        (
+            Reading(MAC, "Example Buds", 77, True, T0),
+            Reading(mac2, "Example Headset", 52, True, T0),
+        ),
+        False,
+        T0,
+    )
+    spies = Spies(monkeypatch)
+    sent = []
+
+    def quit_when():
+        popup = spies.popups[0] if spies.popups else None
+        if popup is None or popup._snapshot is None:
+            return False
+        if not sent:
+            sent.append(1)
+            QTimer.singleShot(0, lambda: popup.track(mac2))
+        return popup._snapshot.tracked is not None and popup._snapshot.tracked.mac == mac2
+
+    code = run_app(env, FakeBackend([scan]), spies, poll_interval_ms=1000, quit_when=quit_when)
+    assert code == 0
+    assert sent
+    assert ConfigStore(env["store"].path).load().tracked == (mac2,)
+    assert spies.trays[0]._look.tooltip == "Example Headset — 52%"

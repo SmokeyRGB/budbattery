@@ -19,12 +19,18 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text
+    Accessible.onPressAction: root.clicked()
 
     onActiveFocusChanged: if (!activeFocus) mouseFocused = false
 
-    Keys.onSpacePressed: clicked()
-    Keys.onReturnPressed: clicked()
-    Keys.onEnterPressed: clicked()
+    Keys.onPressed: (event) => {
+        root.mouseFocused = false  // keyboard use shows the focus ring again
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (!event.isAutoRepeat)
+                root.clicked()
+            event.accepted = true
+        }
+    }
 
     Rectangle {
         id: background

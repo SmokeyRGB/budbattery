@@ -16,12 +16,18 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: text
+    Accessible.onPressAction: root.toggled()
 
     onActiveFocusChanged: if (!activeFocus) mouseFocused = false
 
-    Keys.onSpacePressed: toggled()
-    Keys.onReturnPressed: toggled()
-    Keys.onEnterPressed: toggled()
+    Keys.onPressed: (event) => {
+        root.mouseFocused = false  // keyboard use shows the focus ring again
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (!event.isAutoRepeat)
+                root.toggled()
+            event.accepted = true
+        }
+    }
 
     Rectangle {
         objectName: "hoverBackground"

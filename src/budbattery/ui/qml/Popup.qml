@@ -315,6 +315,18 @@ Window {
                         width: listView.width
                         spacing: Theme.space.gutterSm
 
+                        Text {
+                            objectName: "listHeading"
+                            width: parent.width
+                            text: Popup.view.listHeading
+                            color: Theme.color.onSurfaceVariant
+                            font.family: Theme.type.labelSm.family
+                            font.pixelSize: Theme.type.labelSm.pixelSize
+                            font.weight: Theme.type.labelSm.weight
+                            font.letterSpacing: Theme.type.labelSm.letterSpacing
+                            font.features: Theme.type.labelSm.tabular ? { "tnum": 1 } : {}
+                        }
+
                         SubgroupHeader {
                             width: parent.width
                             text: qsTr("Connected")
@@ -348,6 +360,8 @@ Window {
                                     required property int index
                                     width: parent.width
                                     row: Popup.view.connectedRows[index]
+                                    onActivated: (mac) => Popup.track(mac)
+                                    onActiveFocusChanged: if (activeFocus) listView.ensureVisible(this)
                                 }
                             }
                         }
@@ -372,6 +386,8 @@ Window {
                                     required property int index
                                     width: parent.width
                                     row: Popup.view.notConnectedRows[index]
+                                    onActivated: (mac) => Popup.track(mac)
+                                    onActiveFocusChanged: if (activeFocus) listView.ensureVisible(this)
                                 }
                             }
                         }

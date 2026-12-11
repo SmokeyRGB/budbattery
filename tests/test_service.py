@@ -1027,3 +1027,36 @@ def test_service_with_a_locked_config_tracks_in_memory_and_leaves_the_file(tmp_p
     assert snap.tracked_macs == frozenset({MAC2})
     assert svc.poll().state is S.DISCONNECTED
     assert path.read_bytes() == before
+
+
+def test_track_during_a_running_poll_wins(store):
+    """A poll whose read started before track(B) and ends after it shows B as tracked (06, 2.2)."""
+    first = scan(at(10), rd(MAC1, 80, True, at(10)), rd(MAC2, 50, True, at(10), "Example Headset"))
+    reading = threading.Event()
+    release = threading.Event()
+
+    class SlowBackend:
+        def read(self):
+            reading.set()
+            assert release.wait(5)
+            return first
+
+    prepare(store, tracked=(MAC1,))
+    svc = DeviceService(SlowBackend(), store, lambda: at(23, 59))
+    result = []
+    worker = threading.Thread(target=lambda: result.append(svc.poll()))
+    worker.start()
+    assert reading.wait(5)
+    svc.track(MAC2)
+    release.set()
+    worker.join(5)
+    assert result[0].tracked.mac == MAC2
+    assert svc.snapshot.tracked.mac == MAC2
+
+
+def test_snapshot_seq_increases_with_every_poll_and_track(store):
+    s1 = one(MAC1, 80, True, at(10))
+    prepare(store, tracked=(MAC1,))
+    svc = make(store, [s1, s1])
+    seqs = [svc.snapshot.seq, svc.poll().seq, svc.track(MAC2).seq, svc.poll().seq]
+    assert all(a < b for a, b in zip(seqs, seqs[1:], strict=False))
