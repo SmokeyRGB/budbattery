@@ -5,8 +5,9 @@ A `QTimer` in the UI thread starts one daemon thread per poll. The thread calls
 slots of objects that live in the UI thread. A daemon thread cannot block process exit when a
 `cfgmgr32` call hangs.
 
-A device-change request polls at once or right after the running poll, plus one follow-up poll
-(change 04b, ADR 0022).
+A device-change request polls at once or right after the running poll, plus follow-up polls on a
+schedule counted from the last request; the schedule also runs once after `start()` (change 04b,
+ADR 0022; change 06b, ADR 0024).
 
 Selecting a device runs `DeviceService.track()` on its own short thread, because that call writes
 the config file under the service lock (change 06, design D3).
@@ -20,16 +21,20 @@ from __future__ import annotations
 
 import logging
 import threading
+from itertools import pairwise
 from time import monotonic
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from budbattery.service import DeviceService
 
 log = logging.getLogger(__name__)
 
 HANG_WARNING_S = 120.0
-FOLLOW_UP_MS = 5_000  # follow-up poll after a device change (owner, 2026-12-10; ADR 0022)
+# follow-up polls after a device change and after the first poll at start (owner, 2026-12-11;
+# 22 s added 2026-12-13: the link often comes up after the immediate poll, so the settle time
+# can start at the 5 s poll; 5 + 15 + 2 = 22; ADR 0024)
+FOLLOW_UPS_MS = (5_000, 17_000, 22_000)
 
 
 class Poller(QObject):
@@ -42,8 +47,12 @@ class Poller(QObject):
         self,
         service: DeviceService,
         interval_ms: int = 30_000,
-        follow_up_ms: int = FOLLOW_UP_MS,
+        follow_ups_ms: tuple[int, ...] = FOLLOW_UPS_MS,
     ) -> None:
+        if follow_ups_ms and (
+            follow_ups_ms[0] <= 0 or any(b <= a for a, b in pairwise(follow_ups_ms))
+        ):
+            raise ValueError("follow_ups_ms must be positive and strictly ascending")
         super().__init__()
         self._service = service
         self._stopped = threading.Event()
@@ -56,17 +65,22 @@ class Poller(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(interval_ms)
         self._timer.timeout.connect(self._tick)
+        self._follow_ups_ms = follow_ups_ms  # offsets from the last report, ascending
+        self._follow_up_index = 0  # touched only in the UI thread
         self._follow_up = QTimer(self)
         self._follow_up.setSingleShot(True)
-        self._follow_up.setInterval(follow_up_ms)
+        self._follow_up.setTimerType(Qt.TimerType.PreciseTimer)  # a coarse timer may fire 5% early
+        self._schedule_after_first_poll = False  # touched only in the UI thread
         self._follow_up.timeout.connect(self._on_follow_up)
         self.done.connect(self._on_done)
         self._result.connect(self._deliver)
         self._last_seq = -1  # touched only in the UI thread
 
     def start(self) -> None:
-        """Poll at once, then every interval."""
+        """Poll at once, then every interval; the follow-up schedule runs once, counted from the
+        end of the first poll (ADR 0024)."""
         self._timer.start()
+        self._schedule_after_first_poll = True
         QTimer.singleShot(0, self._tick)
 
     def stop(self) -> None:
@@ -74,6 +88,7 @@ class Poller(QObject):
         self._stopped.set()
         self._timer.stop()
         self._follow_up.stop()
+        self._schedule_after_first_poll = False
         self._pending = False
 
     def wait(self, timeout_s: float) -> bool:
@@ -100,11 +115,13 @@ class Poller(QObject):
 
     @Slot()
     def request_poll(self) -> None:
-        """A device changed: poll now (or right after the running poll) and once more after the
-        follow-up delay."""
+        """A device changed: poll now (or right after the running poll) and again at each offset
+        of the follow-up schedule, counted from now."""
         if self._stopped.is_set():
             return
-        self._follow_up.start()
+        # a report restarts the schedule itself; the end of the first poll must not restart it
+        self._schedule_after_first_poll = False
+        self._restart_follow_ups()
         self._start_or_queue("device change")
 
     @Slot()
@@ -148,9 +165,20 @@ class Poller(QObject):
         if not self._stopped.is_set():
             self.snapshot.emit(snapshot)
 
+    def _restart_follow_ups(self) -> None:
+        """Start the schedule over from its first offset."""
+        if self._stopped.is_set() or not self._follow_ups_ms:
+            return
+        self._follow_up_index = 0
+        self._follow_up.start(self._follow_ups_ms[0])
+
     @Slot()
     def _on_follow_up(self) -> None:
         self._start_or_queue("follow-up")
+        offsets, i = self._follow_ups_ms, self._follow_up_index
+        if i + 1 < len(offsets) and not self._stopped.is_set():
+            self._follow_up_index = i + 1
+            self._follow_up.start(offsets[i + 1] - offsets[i])
 
     def _start_or_queue(self, reason: str) -> None:
         if self._stopped.is_set():
@@ -186,6 +214,9 @@ class Poller(QObject):
     @Slot()
     def _on_done(self) -> None:
         self._busy = False
+        if self._schedule_after_first_poll:
+            self._schedule_after_first_poll = False
+            self._restart_follow_ups()
         if self._pending and not self._stopped.is_set():
             self._pending = False
             self._start_poll("queued")

@@ -45,11 +45,19 @@ The app SHALL poll the device service once at start and then every 30 seconds. P
 - **THEN** no second poll starts while it runs, and the next poll starts at the first tick after it finished
 
 ### Requirement: Poll on a device change
-When the device-change watcher reports a change, the app SHALL start a poll within 1 second, and one follow-up poll after the follow-up delay recorded in ADR 0022 (set from the spike), so a battery value that Windows stores after the connection is still picked up. The 30-second schedule SHALL continue unchanged.
+When the device-change watcher reports a change, the app SHALL start a poll within 1 second, then one follow-up poll at each delay of the follow-up schedule recorded in ADR 0024 (set from the spike). The last delay SHALL come at least the battery settle time after the first delay, so a value that is confirmed by waiting is shown without waiting for a scheduled poll. The 30-second schedule SHALL continue unchanged.
 
 #### Scenario: Headset connects between ticks
 - **WHEN** the tracked headset connects 5 seconds after a scheduled poll
-- **THEN** a poll starts within 1 second of the report, a second poll starts after the follow-up delay, and the next scheduled poll still runs 30 seconds after the previous one
+- **THEN** a poll starts within 1 second of the report, follow-up polls start 5, 17 and 22 seconds after the report, and the next scheduled poll still runs 30 seconds after the previous one
+
+#### Scenario: Battery shown after the settle time
+- **WHEN** the tracked headset connects with an unchanged 80% and no further report arrives
+- **THEN** the tray icon shows no level at first and shows 80% by the 22-second follow-up poll, without waiting for the next scheduled poll
+
+#### Scenario: Link seen only at the first follow-up
+- **WHEN** the tracked headset connects with an unchanged 80% and its connected flag is set only after the immediate poll has read it
+- **THEN** the tray icon shows 80% after the 22-second follow-up poll, without waiting for the next scheduled poll
 
 #### Scenario: Headset disconnects
 - **WHEN** the tracked headset disconnects
@@ -63,11 +71,15 @@ When a change is reported while a poll is running, the app SHALL NOT start a sec
 - **THEN** no second poll runs during those 5 seconds, and one poll starts right after the running one ends
 
 ### Requirement: Bursts of changes collapse
-Several reports that arrive before the requested poll starts SHALL lead to one poll. Several reports that arrive during one running poll SHALL lead to one queued poll. Each report SHALL restart the wait for the follow-up poll, so a burst leads to one follow-up poll, after the last report.
+Several reports that arrive before the requested poll starts SHALL lead to one poll. Several reports that arrive during one running poll SHALL lead to one queued poll. Each report SHALL restart the follow-up schedule, so a burst leads to one run of the schedule, counted from the last report.
 
 #### Scenario: One connect, many notifications
 - **WHEN** one headset connect produces 6 reports within 300 ms
-- **THEN** at most two polls run for the burst itself (one immediate, plus at most one queued), followed by one follow-up poll after the delay
+- **THEN** at most two polls run for the burst itself (one immediate, plus at most one queued), followed by one poll at each follow-up delay after the last report
+
+#### Scenario: A report during the schedule
+- **WHEN** a second report arrives 10 seconds after the first, before the 17-second follow-up
+- **THEN** the pending follow-up is dropped, and follow-up polls run 5, 17 and 22 seconds after the second report
 
 ### Requirement: Timer-only polling without notifications
 When the watcher cannot subscribe, the app SHALL keep polling once at start and every 30 seconds, with no change to icon, tooltip or menu.
@@ -154,3 +166,14 @@ The backend's battery-conflict warning SHALL reach the log once per distinct mes
 #### Scenario: Conflict values change
 - **WHEN** the conflicting values for that device change
 - **THEN** the new conflict is logged once
+
+### Requirement: Follow-ups after start
+When the first poll at start has finished, the app SHALL run the follow-up schedule once, counted from the end of that poll, as if a device change had been reported then, so a value that is confirmed by waiting after an app start is shown without waiting for a scheduled poll.
+
+#### Scenario: App starts with the headset connected
+- **WHEN** the app starts while the tracked headset is connected with an unchanged 80% and no device change is reported
+- **THEN** polls run at start and 5, 17 and 22 seconds after the first poll finished, and the tray icon shows 80% by the 17-second poll
+
+#### Scenario: A report soon after start
+- **WHEN** a device change is reported 3 seconds after start
+- **THEN** the schedule restarts from that report, as for any report, and the end of the first poll does not restart it again

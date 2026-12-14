@@ -1,6 +1,6 @@
 # 0022: Event-triggered polls on connect and disconnect
 
-Status: Accepted (2026-12-10, owner, after change 04b's spike; evidence in `openspec/changes/archive/2026-12-10-04b-event-based-updates/validation.md`). Partially supersedes [0002](0002-layered-architecture.md) ("event-based updates are a later change").
+Status: Accepted (2026-12-10, owner, after change 04b's spike; evidence in `openspec/changes/archive/2026-12-10-04b-event-based-updates/validation.md`). Partially supersedes [0002](0002-layered-architecture.md) ("event-based updates are a later change"). Partially superseded by [0024](0024-battery-freshness-after-connect.md) (2026-12-11): the single 5 s follow-up becomes a schedule (5, 17 and 22 s; 22 s added 2026-12-13), which also runs once after the first poll at app start.
 
 ## Context
 With polling every 30 s (ADR 0021), the tray shows a newly connected or disconnected device up to 30 s late. In check 8.2 of change 04 (2026-12-10) the owner found that wait too long and asked for an update triggered by Windows when a Bluetooth device connects or disconnects.

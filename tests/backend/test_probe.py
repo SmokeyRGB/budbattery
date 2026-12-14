@@ -413,3 +413,17 @@ def test_headline_shows_the_device_node_name_not_the_battery_node_name():
     ]
     text = probe.render(probe.collect(nodes, with_winrt=False))
     assert text.splitlines()[0].strip().startswith("Example Buds  [")
+
+
+def test_unconfirmed_value_is_still_shown_with_a_note_for_connected_devices():
+    text = probe.render(_snap(battery=70, connected=True))
+    assert "  battery: 70% (node: " + HF + ")" in text
+    assert (
+        "  note: the app shows a connected value only once it is confirmed "
+        "(changed after connect, or 15 s; ADR 0024); it may pick another node than this probe"
+    ) in text.splitlines()
+
+
+def test_no_confirmation_note_for_a_disconnected_device():
+    text = probe.render(_snap(battery=70, connected=False))
+    assert "ADR 0024" not in text

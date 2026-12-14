@@ -5,7 +5,7 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QObject, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Slot
 
 from budbattery import poller as poller_module
 from budbattery.poller import Poller
@@ -72,8 +72,8 @@ def pump(condition, timeout=5.0):
 def make(qapp):
     made = []
 
-    def factory(service, interval_ms=20, follow_up_ms=60_000):
-        p = Poller(service, interval_ms, follow_up_ms)
+    def factory(service, interval_ms=20, follow_ups_ms=(60_000,)):
+        p = Poller(service, interval_ms, follow_ups_ms)
         r = Receiver()
         p.snapshot.connect(r.on_snapshot)
         p.failed.connect(r.on_failed)
@@ -221,7 +221,7 @@ def test_request_poll_while_busy_queues_exactly_one_more_poll(make):
 
 def test_burst_of_requests_collapses_to_queued_plus_follow_up(make):
     svc = FakeService(block=True)
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=60_000)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(60_000,))
     try:
         p.request_poll()
         assert pump(svc.entered.is_set)
@@ -240,7 +240,7 @@ def test_burst_of_requests_collapses_to_queued_plus_follow_up(make):
 
 def test_follow_up_polls_once_after_the_delay(make):
     svc = FakeService()
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(50,))
     p.request_poll()
     assert pump(lambda: svc.calls >= 2)
     settle(0.2)
@@ -249,7 +249,7 @@ def test_follow_up_polls_once_after_the_delay(make):
 
 def test_a_second_request_pushes_the_follow_up_back(make):
     svc = FakeService()
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=1_000)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(1_000,))
     p.request_poll()
     pump(lambda: False, timeout=0.3)
     p.request_poll()
@@ -258,7 +258,7 @@ def test_a_second_request_pushes_the_follow_up_back(make):
 
 def test_stop_drops_the_follow_up_and_the_queued_poll(make):
     svc = FakeService(block=True)
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(50,))
     try:
         p.request_poll()
         assert pump(svc.entered.is_set)
@@ -292,7 +292,7 @@ def test_timer_tick_while_busy_is_skipped_and_leaves_pending_alone(make):
 
 def test_poll_now_when_idle_polls_at_once_without_a_follow_up(make):
     svc = FakeService()
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(50,))
     p.poll_now()
     assert pump(lambda: svc.calls >= 1)
     assert not p._follow_up.isActive()
@@ -303,7 +303,7 @@ def test_poll_now_when_idle_polls_at_once_without_a_follow_up(make):
 def test_poll_now_while_busy_queues_exactly_one_more_poll(make, caplog):
     caplog.set_level(logging.DEBUG, logger="budbattery.poller")
     svc = FakeService(block=True)
-    p, _ = make(svc, interval_ms=60_000, follow_up_ms=50)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(50,))
     try:
         p.poll_now()
         assert pump(svc.entered.is_set)
@@ -414,3 +414,152 @@ def test_wait_joins_a_running_track_thread(make):
     assert p.wait(2) is True
     pump(lambda: False, timeout=0.1)
     assert r.snapshots == []  # stopped before it finished: nothing is emitted
+
+
+# --- follow-up schedule (change 06b, ADR 0024) ---
+
+SCHEDULE = (50, 120)  # short offsets in ms, in the shape of the real (5_000, 17_000, 22_000)
+
+
+class TimedService(FakeService):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.times = []
+
+    def poll(self):
+        self.times.append(time.monotonic())
+        return super().poll()
+
+
+def test_the_schedule_runs_in_order_once(make):
+    svc = TimedService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 3)
+    settle(0.3)
+    assert svc.calls == 3
+    first, second, third = svc.times
+    assert second - first >= 0.045
+    assert third - second >= 0.065  # the second step is the offset difference (70 ms)
+
+
+def test_a_report_during_the_schedule_restarts_it_from_the_first_offset(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 2)  # the first follow-up
+    p.request_poll()  # the 120 ms step of the first run is dropped
+    assert pump(lambda: svc.calls >= 5)
+    settle(0.4)
+    assert svc.calls == 5  # immediate, follow-up, immediate, then one run of the schedule
+
+
+def test_follow_ups_during_a_running_poll_are_queued_not_overlapped(make):
+    svc = FakeService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    try:
+        p.request_poll()
+        assert pump(svc.entered.is_set)
+        settle(0.3)  # both steps fall into the running poll
+        assert svc.calls == 1
+    finally:
+        svc.block = False
+        svc.release.set()
+    assert pump(lambda: svc.calls >= 2)
+    settle(0.3)
+    assert svc.calls == 2  # the two steps collapsed into one queued poll
+
+
+def test_stop_with_a_pending_step_ends_the_schedule(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 1)
+    p.stop()
+    assert p.wait(5) is True
+    settle(0.3)
+    assert svc.calls == 1
+
+
+def test_start_runs_the_schedule_once_after_the_first_poll(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    p.start()
+    assert pump(lambda: svc.calls >= 3)
+    settle(0.3)
+    assert svc.calls == 3
+
+
+def test_a_report_soon_after_start_restarts_the_schedule(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    p.start()
+    assert pump(lambda: svc.calls >= 1)
+    p.request_poll()
+    assert pump(lambda: svc.calls >= 4)
+    settle(0.4)
+    assert svc.calls == 4  # start poll, report poll, one run of the schedule
+
+
+def test_the_schedule_counts_from_the_end_of_the_first_poll_not_from_start(make):
+    svc = TimedService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(200, 400))
+    p.start()
+    assert pump(svc.entered.is_set)
+    pump(lambda: False, timeout=0.3)  # longer than the first offset: it must not have started yet
+    assert not p._follow_up.isActive()
+    svc.block = False
+    ended = time.monotonic()
+    svc.release.set()
+    assert pump(lambda: svc.calls >= 2)
+    assert svc.times[1] - ended >= 0.18  # offset[0] after the first poll ended, not at once
+    assert pump(lambda: svc.calls >= 3)
+    settle(0.5)
+    assert svc.calls == 3
+
+
+def test_a_report_before_the_first_poll_ends_is_not_restarted_by_its_end(make):
+    svc = TimedService(block=True)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(400, 600))
+    p.start()
+    assert pump(svc.entered.is_set)
+    requested = time.monotonic()
+    p.request_poll()  # queued behind the first poll; the schedule counts from here
+    assert p._schedule_after_first_poll is False
+    pump(lambda: False, timeout=0.3)
+    svc.block = False
+    svc.release.set()  # the first poll ends 0.3 s after the report
+    assert pump(lambda: svc.calls >= 4)
+    settle(0.5)
+    assert svc.calls == 4  # first, queued, and exactly one run of the two-step schedule
+    # first follow-up 0.4 s after the report; a restart at the end of the first poll would make
+    # it 0.7 s
+    assert svc.times[2] - requested < 0.6
+
+
+def test_the_follow_up_timer_is_precise(make):
+    p, _ = make(FakeService())
+    assert p._follow_up.timerType() == Qt.TimerType.PreciseTimer
+
+
+@pytest.mark.parametrize("schedule", [(17_000, 5_000), (5_000, 5_000), (0, 5_000), (-1,)])
+def test_a_bad_follow_up_schedule_is_rejected(qapp, schedule):
+    with pytest.raises(ValueError, match="strictly ascending"):
+        Poller(FakeService(), 20, schedule)
+
+
+def test_an_empty_follow_up_schedule_is_allowed(qapp):
+    Poller(FakeService(), 20, ())
+
+
+def test_the_default_schedule_has_a_third_follow_up_after_the_settle_time():
+    assert poller_module.FOLLOW_UPS_MS == (5_000, 17_000, 22_000)
+
+
+def test_the_last_follow_up_is_after_the_settle_time_counted_from_the_first():
+    # the link can come up at the first follow-up; the settle time then ends before the last one
+    # (ADR 0024)
+    from budbattery.backend.cfgmgr import SETTLE_S
+
+    first, last = poller_module.FOLLOW_UPS_MS[0], poller_module.FOLLOW_UPS_MS[-1]
+    assert last - first >= SETTLE_S * 1000 + 1000

@@ -13,6 +13,7 @@ import ctypes
 import logging
 import re
 import sys
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TypeVar
 
 from budbattery.backend.base import BackendError, Reading, Scan
+from budbattery.backend.freshness import FreshnessView, NodeHistory
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,13 @@ NAME_KEYS: tuple[PropKey, ...] = (
     ("{B725F130-47EF-101A-A5F1-02608C9EEBAC}", 10),  # DEVPKEY_NAME
     ("{A45C254E-DF1C-4EFD-8020-67D146A850E0}", 2),  # DEVPKEY_Device_DeviceDesc
 )
+
+LOCATE_FAILED = "CM_Locate_DevNodeW failed"
+
+SETTLE_S = 15.0  # owner, 2026-12-11; ADR 0024 (gate of change 06b)
+# longer than any poll interval (30-60 s): links may have dropped unseen, e.g. sleep
+# (owner, 2026-12-13; ADR 0024)
+MAX_SCAN_GAP_S = 90.0
 
 BLUETOOTH_ENUMERATORS = ("BTHENUM", "BTHHFENUM", "BTHLE", "BTHLEDEVICE")
 
@@ -194,6 +203,12 @@ class Node:
         return v is True or (isinstance(v, int) and not isinstance(v, bool) and v != 0)
 
     @property
+    def connected_unknown(self) -> bool:
+        """True if the connected flag could not be read in this scan (a failed read or a node that
+        could not be located), so ``connected`` False does not mean the link is down."""
+        return LOCATE_FAILED in self.errors or any(e.startswith("connected:") for e in self.errors)
+
+    @property
     def parent_token(self) -> str | None:
         """The ``8&xxxxxxx`` prefix of the last instance-ID segment, shared by the nodes of one
         transport (ADR 0017), or None."""
@@ -246,16 +261,63 @@ class Device:
         """True if any node of this MAC has the connected flag set."""
         return any(n.connected for n in self.nodes)
 
+    def live_nodes(self, fresh: FreshnessView | None = None) -> list[Node]:
+        """Battery-bearing nodes on a connected transport (rank 0 or 1), best first. With
+        ``fresh`` only confirmed nodes are kept (ADR 0024) and the order is: rank, observed change
+        since its link came up before none, later change first, lower value, discovery order.
+        Without it: rank, lower value, discovery order."""
+        indexed = [
+            (i, n)
+            for i, n in enumerate(self.nodes)
+            if n.battery is not None and self._battery_rank(n) in _QUALIFYING_RANKS
+        ]
+        if fresh is None:
+            return [
+                n
+                for _, n in sorted(
+                    indexed, key=lambda t: (self._battery_rank(t[1]), t[1].battery, t[0])
+                )
+            ]
+
+        def key(item: tuple[int, Node]) -> tuple[int, int, float, int, int]:
+            index, node = item
+            changed = fresh.change_since_link_up(self, node)
+            return (
+                self._battery_rank(node),
+                0 if changed is not None else 1,
+                -(changed or 0.0),
+                node.battery or 0,
+                index,
+            )
+
+        return [n for _, n in sorted((t for t in indexed if fresh.confirmed(self, t[1])), key=key)]
+
+    def live_battery_from(self, fresh: FreshnessView | None = None) -> int | None:
+        """The battery value while connected from the head of ``live_nodes(fresh)``; else None."""
+        if not self.connected:
+            return None
+        nodes = self.live_nodes(fresh)
+        return nodes[0].battery if nodes else None
+
+    def conflict_values(self, fresh: FreshnessView | None = None) -> list[int]:
+        """Distinct values of the present qualifying nodes (rank 0) of ``live_nodes(fresh)``."""
+        return sorted(
+            {
+                n.battery
+                for n in self.live_nodes(fresh)
+                if n.battery is not None and self._battery_rank(n) == 0
+            }
+        )
+
+    def reported_battery_from(self, fresh: FreshnessView | None = None) -> int | None:
+        """The value a Reading reports: live while connected, last-known otherwise."""
+        return self.live_battery_from(fresh) if self.connected else self.last_known_battery
+
     @property
     def live_battery(self) -> int | None:
         """The battery value while connected, only from a qualifying node (rank 0 or 1); else
         None."""
-        if not self.connected:
-            return None
-        head = self.battery_node
-        if head is not None and self._battery_rank(head) in _QUALIFYING_RANKS:
-            return head.battery
-        return None
+        return self.live_battery_from()
 
     @property
     def last_known_battery(self) -> int | None:
@@ -268,12 +330,7 @@ class Device:
         return len(self._rank0_values()) > 1
 
     def _rank0_values(self) -> list[int]:
-        values = {
-            n.battery
-            for n in self.battery_nodes
-            if n.battery is not None and self._battery_rank(n) == 0
-        }
-        return sorted(values)
+        return self.conflict_values()
 
     @property
     def battery_confirmed(self) -> bool:
@@ -284,7 +341,7 @@ class Device:
     @property
     def reported_battery(self) -> int | None:
         """The value a Reading reports: live while connected, last-known otherwise."""
-        return self.live_battery if self.connected else self.last_known_battery
+        return self.reported_battery_from()
 
     @property
     def battery(self) -> int | None:
@@ -293,9 +350,15 @@ class Device:
 
     @property
     def name(self) -> str | None:
+        return self.name_from()
+
+    def name_from(self, fresh: FreshnessView | None = None) -> str | None:
         """The device name, best first: a named device-level node (``_is_device_node``) that is
         connected, then present, then classic (BTHENUM) before BLE, then discovery order. Without
-        one: the name of the node that supplies the reported battery, then the first named node."""
+        one: the name of the node that supplies the reported battery (while connected the head of
+        ``live_nodes(fresh)``, or, if nothing is confirmed yet, the head of ``live_nodes(None)``,
+        the best qualifying node; while disconnected the last-known node), then the first named
+        node."""
 
         def device_node_key(item: tuple[int, Node]) -> tuple[bool, bool, int, int]:
             index, node = item
@@ -307,8 +370,12 @@ class Device:
         ]
         if candidates:
             return min(candidates, key=device_node_key)[1].name
-        reported = self.reported_battery
-        supplier = self.battery_node if reported is not None else None
+        supplier: Node | None = None
+        if self.connected:
+            live = self.live_nodes(fresh) or self.live_nodes(None)
+            supplier = live[0] if live else None
+        elif self.last_known_battery is not None:
+            supplier = self.battery_node
         if supplier is not None and supplier.name:
             return supplier.name
         return next((n.name for n in self.nodes if n.name), None)
@@ -338,13 +405,18 @@ def _is_device_node(instance_id: str) -> bool:
     )
 
 
-def device_reading(device: Device, timestamp: datetime) -> Reading:
+def device_reading(
+    device: Device, timestamp: datetime, fresh: FreshnessView | None = None
+) -> Reading:
     """One Reading for a device: live battery while connected, last-known otherwise.
 
-    The name is ``Device.name``, falling back to the MAC.
+    With ``fresh`` the live value must be confirmed (ADR 0024). The name is ``Device.name``,
+    falling back to the MAC; it comes from ``Device.name_from(fresh)``.
     """
-    battery = device.reported_battery
-    return Reading(device.mac, device.name or device.mac, battery, device.connected, timestamp)
+    battery = device.reported_battery_from(fresh)
+    return Reading(
+        device.mac, device.name_from(fresh) or device.mac, battery, device.connected, timestamp
+    )
 
 
 # --- ctypes layer -------------------------------------------------------------------------
@@ -569,9 +641,7 @@ def read_nodes() -> list[Node]:
     for iid in list_bluetooth_instance_ids():
         devinst = _locate(iid, CM_LOCATE_DEVNODE_PHANTOM)
         if devinst is None:
-            nodes.append(
-                Node(instance_id=iid, present=False, errors=("CM_Locate_DevNodeW failed",))
-            )
+            nodes.append(Node(instance_id=iid, present=False, errors=(LOCATE_FAILED,)))
             continue
         present = _locate(iid, CM_LOCATE_DEVNODE_NORMAL) is not None
         nodes.append(_read_node(iid, devinst, present))
@@ -606,9 +676,17 @@ class CfgmgrBackend:
         self,
         read_nodes: Callable[[], list[Node]] | None = None,
         clock: Callable[[], datetime] | None = None,
+        settle_s: float = SETTLE_S,
+        monotonic: Callable[[], float] | None = None,
+        max_gap_s: float = MAX_SCAN_GAP_S,
     ) -> None:
         self._read_nodes = read_nodes
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._settle_s = settle_s
+        self._monotonic = monotonic or time.monotonic
+        self._history = NodeHistory()
+        self._max_gap_s = max_gap_s
+        self._last_scan_ts: datetime | None = None
 
     def read(self) -> Scan:
         ts = self._clock()
@@ -618,21 +696,34 @@ class CfgmgrBackend:
         except OSError as exc:
             raise BackendError(f"reading Bluetooth nodes failed: {exc}") from exc
         devices, _ungrouped = group_nodes(nodes)
+        if self._last_scan_ts is not None:
+            gap = (ts - self._last_scan_ts).total_seconds()
+            if gap > self._max_gap_s or gap < 0:
+                self._history.forget_links()
+                logger.info(
+                    "%.0f s since the previous scan; battery values must be confirmed again", gap
+                )
+        self._last_scan_ts = ts
+        now = self._monotonic()
+        self._history.observe(devices, now)
+        fresh = self._history.view(now, self._settle_s)
         readings = []
         for device in devices:
-            reading = device_reading(device, ts)
-            self._log_device(device, reading)
+            reading = device_reading(device, ts, fresh)
+            self._log_device(device, reading, fresh)
             readings.append(reading)
         readings.sort(key=lambda r: r.mac)
         bluetooth_off = bool(nodes) and not any(n.present for n in nodes)
         return Scan(tuple(readings), bluetooth_off, ts)
 
     @staticmethod
-    def _log_device(device: Device, reading: Reading) -> None:
+    def _log_device(device: Device, reading: Reading, fresh: FreshnessView) -> None:
         mac = device.mac
         for node in device.battery_nodes:
+            up_since = fresh.link_up_since(device, node)
             logger.debug(
-                "%s candidate %d%% rank=%d connected=%s present=%s parent=%s node=%s",
+                "%s candidate %d%% rank=%d connected=%s present=%s parent=%s node=%s"
+                " confirmed=%s link_up_s=%s",
                 mac,
                 node.battery,
                 device._battery_rank(node),
@@ -640,6 +731,8 @@ class CfgmgrBackend:
                 node.present,
                 node.parent_token,
                 node.instance_id,
+                fresh.confirmed(device, node),
+                None if up_since is None else round(fresh.now - up_since, 1),
             )
         for node in device.nodes:
             if node.errors:
@@ -651,7 +744,6 @@ class CfgmgrBackend:
             reading.connected,
             reading.connected and reading.battery is not None,
         )
-        if device.battery_conflict:
-            logger.warning(
-                "%s battery conflict on connected transport: %s", mac, device._rank0_values()
-            )
+        values = device.conflict_values(fresh)
+        if len(values) > 1:
+            logger.warning("%s battery conflict on connected transport: %s", mac, values)
