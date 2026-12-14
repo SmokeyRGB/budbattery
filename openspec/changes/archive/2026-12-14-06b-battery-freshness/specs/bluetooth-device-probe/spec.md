@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Report battery level per device
-For each device the probe SHALL report the value of property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` and the node it was read from, and SHALL list the values on all other nodes of the device. The node SHALL be chosen by the application's battery ranking as it applies to a single scan: qualifying, then present, then the lowest value. Confirmation and "most recently changed" need scans over time and do not apply. A missing property SHALL be reported as "none", distinct from `0%`. Percentages SHALL be printed as `84%` (no space).
+For each device the probe SHALL report the value of property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` and the node it was read from, and SHALL list the values on all other nodes of the device. The node SHALL be chosen by the application's single-scan ranking (qualifying, then present, then the lowest value); confirmation and recency need several scans. A missing property SHALL be reported as "none", distinct from `0%`. Percentages SHALL be printed as `84%` (no space).
 
 #### Scenario: Battery present
 - **WHEN** a device's hands-free node carries the battery property with value 84

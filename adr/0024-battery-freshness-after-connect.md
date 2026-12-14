@@ -1,6 +1,6 @@
 # 0024: Battery value freshness after a connect
 
-Status: Accepted (2026-12-11, owner, at change 06b's gate; evidence in `openspec/changes/06b-battery-freshness/validation.md`).
+Status: Accepted (2026-12-11, owner, at change 06b's gate; evidence in `openspec/changes/archive/2026-12-14-06b-battery-freshness/validation.md`).
 Partially supersedes [0018](0018-backend-scan-contract.md) (the battery rule while connected) and [0022](0022-event-triggered-polls.md) (the single 5 s follow-up poll).
 
 ## Context

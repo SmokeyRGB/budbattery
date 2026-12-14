@@ -29,7 +29,7 @@ The probe SHALL derive the Bluetooth MAC address from each node's device instanc
 - **THEN** that node is listed under "ungrouped" with its instance ID
 
 ### Requirement: Report battery level per device
-For each device the probe SHALL report the value of property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` and the node it was read from, chosen by the same battery ranking the application uses, and SHALL list the values on all other nodes of the device. A missing property SHALL be reported as "none", distinct from a value of `0%`. Percentages SHALL be printed as `84%` (no space).
+For each device the probe SHALL report the value of property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2` and the node it was read from, and SHALL list the values on all other nodes of the device. The node SHALL be chosen by the application's single-scan ranking (qualifying, then present, then the lowest value); confirmation and recency need several scans. A missing property SHALL be reported as "none", distinct from `0%`. Percentages SHALL be printed as `84%` (no space).
 
 #### Scenario: Battery present
 - **WHEN** a device's hands-free node carries the battery property with value 84
@@ -54,6 +54,10 @@ For each device the probe SHALL report the value of property `{104EA319-6EE2-470
 #### Scenario: Battery absent
 - **WHEN** no node of a device carries the battery property
 - **THEN** the entry shows `battery: none`
+
+#### Scenario: Unconfirmed value is still shown
+- **WHEN** a device's only qualifying node has just come up with 70%
+- **THEN** the probe shows `battery: 70%`, although the application reports no level until the value is confirmed
 
 ### Requirement: Report every connected-state signal side by side
 For each device the probe SHALL report, separately and without combining them into a verdict: the value of property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` per node, whether each node is currently present, and the WinRT Bluetooth connection status for that MAC. A signal that cannot be read SHALL be shown as unavailable together with the reason.
