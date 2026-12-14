@@ -15,6 +15,13 @@ from enum import StrEnum
 
 from budbattery.backend.base import Backend, BackendError, Reading, Scan, is_valid_mac
 from budbattery.config import Config, ConfigStore, LastSeen
+from budbattery.reminders import (
+    DEFAULT_RULES,
+    DeviceReminders,
+    Reminder,
+    evaluate,
+    with_follow_up,
+)
 
 log = logging.getLogger("budbattery.service")
 
@@ -55,6 +62,7 @@ class Snapshot:
     error: str | None  # str(BackendError) for diagnostics, not for display
     error_since: datetime | None
     seq: int = 0  # set by DeviceService._publish; higher = newer (change 06)
+    reminder: Reminder | None = None  # fired in this poll only (change 07, ADR 0025)
 
 
 @dataclass
@@ -85,6 +93,13 @@ class DeviceService:
             log.warning(
                 "config tracks %d devices; only the first is used (multi-device is not supported)",
                 len(self._config.tracked),
+            )
+        initial = self._tracked_mac()
+        if initial is not None and initial not in self._config.reminders:
+            # In memory only: a pre-07 config is not rewritten at start (ADR 0025).
+            self._config = replace(
+                self._config,
+                reminders={**self._config.reminders, initial: DeviceReminders(DEFAULT_RULES)},
             )
         self._memory: dict[str, _Memory] = {}
         self._last_scan: Scan | None = None
@@ -131,9 +146,11 @@ class DeviceService:
             self._error_since = None
             self._failures = 0
             self._last_scan = scan
-            if self._apply(scan):
+            save = self._apply(scan)
+            reminder, reminders_changed = self._evaluate_reminder()
+            if save or reminders_changed:
                 self._store.save(self._config)
-            return self._publish()
+            return self._publish(reminder)
 
     def _is_superseded(self, seq: int) -> bool:
         """True when a newer poll finished first; otherwise mark ``seq`` as the newest."""
@@ -153,9 +170,41 @@ class DeviceService:
                 # the tracked device again must not skip the pending first-scan check of its record.
                 self._seeded.add(mac)
             record = self._record_for(mac) or LastSeen(mac)  # MAC as name: nothing else known
-            self._config = replace(self._config, tracked=(mac,), last_seen={mac: record})
+            reminders = self._config.reminders
+            if mac != self._tracked_mac():
+                # Rules are kept per device; fired flags and follow-up are cleared, so the first
+                # live level of the newly tracked device is judged afresh (ADR 0025).
+                existing = reminders.get(mac)
+                rules = existing.rules if existing is not None else DEFAULT_RULES
+                reminders = {**reminders, mac: DeviceReminders(rules)}
+            self._config = replace(
+                self._config, tracked=(mac,), last_seen={mac: record}, reminders=reminders
+            )
             self._store.save(self._config)
             return self._publish()
+
+    def remind_again(self, reminder: Reminder, level: int) -> bool:
+        """Set the one-time follow-up "Remind again at ``level``%" for ``reminder`` and save it.
+
+        Returns False and changes nothing when ``reminder`` is not for the tracked device.
+        Raises ValueError when ``level`` is not an int from 1 to the reminder's level minus 1.
+        Publishes no snapshot: nothing visible changes until the next poll.
+        Saves the config under the service lock, so call it from a worker thread, not the UI
+        thread (as ``Poller.track`` does for ``track``).
+        """
+        with self._lock:
+            mac = self._tracked_mac()
+            if reminder.mac != mac or mac is None:
+                log.info("ignoring remind-again for %s: it is not the tracked device", reminder.mac)
+                return False
+            entry = self._config.reminders.get(mac)
+            if entry is None:
+                entry = DeviceReminders(DEFAULT_RULES)
+            updated = with_follow_up(entry, reminder, level)
+            self._config = replace(self._config, reminders={**self._config.reminders, mac: updated})
+            self._store.save(self._config)
+            log.info("follow-up set at %d%% (from the %d%% reminder)", level, reminder.threshold)
+            return True
 
     def close(self) -> None:
         """Persist the tracked device's current record (call on quit and session end)."""
@@ -184,6 +233,34 @@ class DeviceService:
         record = self._record_for(mac)
         if record is not None:
             self._config = replace(self._config, last_seen={**self._config.last_seen, mac: record})
+
+    def _evaluate_reminder(self) -> tuple[Reminder | None, bool]:
+        """Run the reminder engine for the tracked device; return (reminder, state changed)."""
+        mac = self._tracked_mac()
+        if mac is None:
+            return None, False
+        snap = self._build()
+        tracked = snap.tracked
+        level = tracked.battery if tracked is not None and snap.state is TrackedState.LIVE else None
+        connected = tracked is not None and tracked.connected
+        old = self._config.reminders.get(mac) or DeviceReminders(DEFAULT_RULES)
+        new, reminder = evaluate(old, mac, level, connected)
+        if reminder is not None:
+            log.info(
+                "reminder fired: threshold %d%% at level %d%%%s",
+                reminder.threshold,
+                reminder.level,
+                " (follow-up)" if reminder.follow_up else "",
+            )
+        if old.follow_up is not None and new.follow_up is None:
+            if reminder is None or not reminder.follow_up:
+                log.info("follow-up at %d%% dropped without firing", old.follow_up.level)
+        if old.fired - new.fired:
+            log.debug("rules re-armed: %s", sorted(old.fired - new.fired))
+        if new == old and mac in self._config.reminders:
+            return reminder, False
+        self._config = replace(self._config, reminders={**self._config.reminders, mac: new})
+        return reminder, True
 
     def _apply(self, scan: Scan) -> bool:
         """Update memory from a scan; return True when the config must be saved (D4 triggers)."""
@@ -381,11 +458,16 @@ class DeviceService:
             error_since=self._error_since,
         )
 
-    def _publish(self) -> Snapshot:
+    def _publish(self, reminder: Reminder | None = None) -> Snapshot:
+        """Store and return a new snapshot; ``reminder`` goes only on the returned one.
+
+        The stored snapshot never holds a reminder, so the ``snapshot`` property and a superseded
+        poll (which return the stored one) cannot hand out the same reminder twice.
+        """
         self._seq += 1
         snapshot = replace(self._build(), seq=self._seq)
         if snapshot.state != self._logged_state:
             log.info("tracked state %s -> %s", self._logged_state, snapshot.state)
             self._logged_state = snapshot.state
         self._snapshot = snapshot
-        return snapshot
+        return snapshot if reminder is None else replace(snapshot, reminder=reminder)
