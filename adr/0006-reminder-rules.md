@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-08)
 
+Amended by [0025](0025-reminder-engine.md) (2026-12-14): "fires once" is a latch that also fires on the first live level after start, reconnect or tracking (fired flags saved); only the lowest crossed rule fires; rules are stored per device.
+
 ## Context
 The owner wants self-set levels with different reminder kinds, e.g. "40%: signal tone", "15%: popup".
 

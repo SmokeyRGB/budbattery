@@ -18,11 +18,12 @@ from pathlib import Path
 from typing import Any
 
 from budbattery.backend.base import is_valid_battery, is_valid_mac
+from budbattery.reminders import Action, DeviceReminders, FollowUp, Rule
 
 log = logging.getLogger("budbattery.config")
 
 _VERSION = 1
-_KNOWN_KEYS = frozenset({"version", "tracked", "last_seen"})
+_KNOWN_KEYS = frozenset({"version", "tracked", "last_seen", "reminders"})
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class LastSeen:
 class Config:
     tracked: tuple[str, ...] = ()
     last_seen: Mapping[str, LastSeen] = field(default_factory=dict)  # key = MAC
+    reminders: Mapping[str, DeviceReminders] = field(default_factory=dict)  # key = MAC (change 07)
     extra: Mapping[str, Any] = field(default_factory=dict)  # unknown top-level keys, preserved
 
     def __post_init__(self) -> None:
@@ -104,6 +106,110 @@ def _parse_record(mac: str, raw: object) -> LastSeen | None:
     return LastSeen(name=name, battery=battery, seen_at=when)
 
 
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _parse_actions(mac: str, what: str, raw: object) -> frozenset[Action] | None:
+    """Known actions of a list; unknown ones are dropped with a warning. None if not a list."""
+    if not isinstance(raw, list):
+        log.warning("dropping %s for %s: actions is not a list", what, mac)
+        return None
+    actions: set[Action] = set()
+    for item in raw:
+        try:
+            actions.add(Action(item))
+        except ValueError:
+            log.warning("dropping unknown action %r from %s for %s", item, what, mac)
+    return frozenset(actions)
+
+
+def _parse_rule(mac: str, raw: object) -> Rule | None:
+    if not isinstance(raw, dict):
+        log.warning("dropping reminder rule for %s: not an object", mac)
+        return None
+    level, tone = raw.get("level"), raw.get("tone")
+    if not _is_int(level) or not 1 <= level <= 99:
+        log.warning("dropping reminder rule for %s: level is not an int 1..99", mac)
+        return None
+    if tone is not None and not isinstance(tone, str):
+        log.warning("dropping reminder rule for %s: tone is not a string or null", mac)
+        return None
+    actions = _parse_actions(mac, f"the rule at {level}%", raw.get("actions"))
+    if not actions:
+        if actions is not None:
+            log.warning("dropping reminder rule for %s at %d%%: no actions left", mac, level)
+        return None
+    return Rule(level, actions, tone)
+
+
+def _parse_fired(mac: str, raw: object, rule_levels: frozenset[int]) -> frozenset[int]:
+    """Fired levels that are ints and match a rule; each other item is dropped with a warning."""
+    if raw is None:
+        return frozenset()
+    if not isinstance(raw, list):
+        log.warning("dropping fired levels for %s: not a list", mac)
+        return frozenset()
+    fired: set[int] = set()
+    for item in raw:
+        if not _is_int(item):
+            log.warning("dropping fired level %r for %s: not an int", item, mac)
+        elif item not in rule_levels:
+            log.warning("dropping fired level %r for %s: no rule at that level", item, mac)
+        else:
+            fired.add(item)
+    return frozenset(fired)
+
+
+def _parse_follow_up(mac: str, raw: object) -> FollowUp | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        log.warning("dropping follow-up for %s: not an object", mac)
+        return None
+    level, above, tone = raw.get("level"), raw.get("rearm_above"), raw.get("tone")
+    if not _is_int(level) or not _is_int(above) or not 1 <= level < above <= 99:
+        log.warning(
+            "dropping follow-up for %s: levels must be ints with 1 <= level < rearm_above <= 99",
+            mac,
+        )
+        return None
+    if tone is not None and not isinstance(tone, str):
+        log.warning("dropping follow-up for %s: tone is not a string or null", mac)
+        return None
+    actions = _parse_actions(mac, "the follow-up", raw.get("actions"))
+    if not actions:
+        if actions is not None:
+            log.warning("dropping follow-up for %s: no actions left", mac)
+        return None
+    return FollowUp(level, above, actions, tone)
+
+
+def _parse_reminders_entry(mac: str, raw: object) -> DeviceReminders | None:
+    """Return the entry, or None (after a warning) when it is not an object with a rule list."""
+    if not isinstance(raw, dict):
+        log.warning("dropping reminder entry %s: not an object", mac)
+        return None
+    raw_rules = raw.get("rules")
+    if not isinstance(raw_rules, list):
+        log.warning("dropping reminder entry %s: rules is not a list", mac)
+        return None
+    rules: list[Rule] = []
+    for item in raw_rules:
+        rule = _parse_rule(mac, item)
+        if rule is None:
+            continue
+        if any(r.level == rule.level for r in rules):
+            log.warning("dropping reminder rule for %s at %d%%: duplicate level", mac, rule.level)
+            continue
+        rules.append(rule)
+    return DeviceReminders(
+        tuple(rules),
+        _parse_fired(mac, raw.get("fired"), frozenset(r.level for r in rules)),
+        _parse_follow_up(mac, raw.get("follow_up")),
+    )
+
+
 class ConfigStore:
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
@@ -151,6 +257,7 @@ class ConfigStore:
         return Config(
             tracked=self._parse_tracked(data.get("tracked", [])),
             last_seen=self._parse_last_seen(data.get("last_seen", {})),
+            reminders=self._parse_reminders(data.get("reminders", {})),
             extra={k: v for k, v in data.items() if k not in _KNOWN_KEYS},
         )
 
@@ -211,6 +318,25 @@ class ConfigStore:
                 records[mac] = record
         return records
 
+    @staticmethod
+    def _parse_reminders(raw: object) -> dict[str, DeviceReminders]:
+        if not isinstance(raw, dict):
+            log.warning("config 'reminders' is not an object; treating it as empty")
+            return {}
+        entries: dict[str, DeviceReminders] = {}
+        for key, item in raw.items():
+            mac = _normalise_mac(key)
+            if not is_valid_mac(mac):
+                log.warning("dropping reminder entry with invalid MAC %r", key)
+                continue
+            if mac in entries:
+                log.warning("dropping duplicate reminder entry for %s (keeping the first)", mac)
+                continue
+            entry = _parse_reminders_entry(mac, item)
+            if entry is not None:
+                entries[mac] = entry
+        return entries
+
     def save(self, config: Config) -> bool:
         """Write atomically.
 
@@ -240,6 +366,27 @@ class ConfigStore:
                 if mac in tracked
             },
         }
+        if config.reminders:
+            document["reminders"] = {
+                mac: {
+                    "rules": [
+                        {"level": r.level, "actions": sorted(r.actions), "tone": r.tone}
+                        for r in entry.rules
+                    ],
+                    "fired": sorted(entry.fired),
+                    "follow_up": (
+                        {
+                            "level": entry.follow_up.level,
+                            "rearm_above": entry.follow_up.rearm_above,
+                            "actions": sorted(entry.follow_up.actions),
+                            "tone": entry.follow_up.tone,
+                        }
+                        if entry.follow_up is not None
+                        else None
+                    ),
+                }
+                for mac, entry in config.reminders.items()
+            }
         for key, value in config.extra.items():
             if key not in _KNOWN_KEYS:
                 document[key] = value

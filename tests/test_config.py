@@ -10,6 +10,7 @@ import pytest
 
 from budbattery import config as config_module
 from budbattery.config import Config, ConfigStore, LastSeen, default_config_path
+from budbattery.reminders import Action, DeviceReminders, FollowUp, Rule
 
 MAC1 = "02:00:00:00:00:01"
 MAC2 = "02:00:00:00:00:02"
@@ -470,3 +471,226 @@ def test_lower_and_upper_case_record_keys_keep_the_first(path, caplog):
         cfg = ConfigStore(path).load()
     assert cfg.last_seen[mac].name == "First" and len(cfg.last_seen) == 1
     assert len(_warnings(caplog)) == 1
+
+
+# --- change 07: reminder entries ------------------------------------------------------------
+
+
+def _load_reminders(path, reminders, caplog=None):
+    _write(path, {"tracked": [MAC1], "reminders": reminders})
+    return ConfigStore(path).load()
+
+
+def test_fresh_start_has_no_reminder_entries(path):
+    cfg = ConfigStore(path).load()
+    assert dict(cfg.reminders) == {} and not path.exists()
+
+
+def test_reminder_round_trip(path):
+    entry = DeviceReminders(
+        (
+            Rule(40, frozenset({Action.TOAST})),
+            Rule(15, frozenset({Action.TONE, Action.DIALOG}), "chime"),
+        ),
+        frozenset({40}),
+        FollowUp(7, 15, frozenset({Action.TONE}), None),
+    )
+    store = ConfigStore(path)
+    store.save(Config(tracked=(MAC1,), reminders={MAC1: entry}))
+    assert dict(store.load().reminders) == {MAC1: entry}
+    data = json.loads(path.read_text("utf-8"))
+    assert data["version"] == 1
+    assert data["reminders"][MAC1] == {
+        "rules": [
+            {"level": 40, "actions": ["toast"], "tone": None},
+            {"level": 15, "actions": ["dialog", "tone"], "tone": "chime"},
+        ],
+        "fired": [40],
+        "follow_up": {"level": 7, "rearm_above": 15, "actions": ["tone"], "tone": None},
+    }
+
+
+def test_fired_is_saved_sorted(path):
+    entry = DeviceReminders(tuple(Rule(n, frozenset({Action.TONE})) for n in (40, 15, 30)))
+    entry = DeviceReminders(entry.rules, frozenset({40, 15, 30}))
+    ConfigStore(path).save(Config(reminders={MAC1: entry}))
+    assert json.loads(path.read_text("utf-8"))["reminders"][MAC1]["fired"] == [15, 30, 40]
+
+
+def test_empty_rule_list_is_kept(path):
+    store = ConfigStore(path)
+    store.save(Config(tracked=(MAC1,), reminders={MAC1: DeviceReminders(())}))
+    assert store.load().reminders[MAC1] == DeviceReminders(())
+
+
+def test_untracked_device_keeps_its_reminder_entry(path):
+    store = ConfigStore(path)
+    entry = DeviceReminders((Rule(30, frozenset({Action.TONE})),))
+    store.save(Config(tracked=(MAC2,), reminders={MAC1: entry}))
+    assert json.loads(path.read_text("utf-8"))["tracked"] == [MAC2]
+    assert store.load().reminders[MAC1] == entry
+
+
+def test_no_reminders_key_is_written_until_an_entry_exists(path):
+    store = ConfigStore(path)
+    store.save(Config(tracked=(MAC1,)))
+    assert "reminders" not in json.loads(path.read_text("utf-8"))
+    store.save(Config(tracked=(MAC1,), reminders={MAC1: DeviceReminders(())}))
+    assert "reminders" in json.loads(path.read_text("utf-8"))
+
+
+def test_reminders_do_not_land_in_extra(path):
+    cfg = _load_reminders(path, {MAC1: {"rules": []}})
+    assert "reminders" not in cfg.extra
+
+
+def test_rule_out_of_range_is_dropped_with_warning(path, caplog):
+    rules = [{"level": 150, "actions": ["tone"]}, {"level": 15, "actions": ["tone"]}]
+    cfg = _load_reminders(path, {MAC1: {"rules": rules}})
+    assert [r.level for r in cfg.reminders[MAC1].rules] == [15]
+    assert any(MAC1 in r.getMessage() for r in _warnings(caplog))
+
+
+@pytest.mark.parametrize("level", [0, 100, True, 15.5, "15", None])
+def test_invalid_rule_levels_are_dropped(path, caplog, level):
+    cfg = _load_reminders(path, {MAC1: {"rules": [{"level": level, "actions": ["tone"]}]}})
+    assert cfg.reminders[MAC1].rules == ()
+    assert _warnings(caplog)
+
+
+def test_unknown_action_is_dropped_with_warning(path, caplog):
+    rule = {"level": 15, "actions": ["tone", "vibrate"], "tone": None}
+    cfg = _load_reminders(path, {MAC1: {"rules": [rule]}})
+    assert cfg.reminders[MAC1].rules == (Rule(15, frozenset({Action.TONE})),)
+    assert any("vibrate" in r.getMessage() for r in _warnings(caplog))
+
+
+def test_rule_without_remaining_actions_is_dropped(path, caplog):
+    rules = [{"level": 15, "actions": ["vibrate"]}, {"level": 20, "actions": []}]
+    cfg = _load_reminders(path, {MAC1: {"rules": rules}})
+    assert cfg.reminders[MAC1].rules == ()
+    assert len(_warnings(caplog)) >= 3
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "15",
+        None,
+        {"level": 15},
+        {"level": 15, "actions": "tone"},
+        {"level": 15, "actions": ["tone"], "tone": 3},
+    ],
+)
+def test_malformed_rules_are_dropped(path, caplog, rule):
+    cfg = _load_reminders(path, {MAC1: {"rules": [rule, {"level": 20, "actions": ["toast"]}]}})
+    assert [r.level for r in cfg.reminders[MAC1].rules] == [20]
+    assert _warnings(caplog)
+
+
+def test_duplicate_rule_level_is_dropped_with_warning(path, caplog):
+    rules = [{"level": 15, "actions": ["tone"]}, {"level": 15, "actions": ["toast"]}]
+    cfg = _load_reminders(path, {MAC1: {"rules": rules}})
+    assert cfg.reminders[MAC1].rules == (Rule(15, frozenset({Action.TONE})),)
+    assert any("duplicate" in r.getMessage() for r in _warnings(caplog))
+
+
+@pytest.mark.parametrize(
+    "entry", ["oops", None, 5, [], {}, {"rules": "x"}, {"rules": {"level": 15}}]
+)
+def test_damaged_entry_is_dropped_with_warning(path, caplog, entry):
+    cfg = _load_reminders(path, {MAC1: entry})
+    assert dict(cfg.reminders) == {}
+    assert any(MAC1 in r.getMessage() for r in _warnings(caplog))
+
+
+def test_damaged_entry_does_not_hurt_the_others(path):
+    good = {"rules": [{"level": 15, "actions": ["tone"]}]}
+    cfg = _load_reminders(path, {MAC1: "oops", MAC2: good})
+    assert list(cfg.reminders) == [MAC2]
+
+
+@pytest.mark.parametrize("fired", ["15", {"a": 1}, 15])
+def test_fired_that_is_not_a_list_is_dropped(path, caplog, fired):
+    entry = {"rules": [{"level": 15, "actions": ["tone"]}], "fired": fired}
+    cfg = _load_reminders(path, {MAC1: entry})
+    assert cfg.reminders[MAC1].fired == frozenset() and len(cfg.reminders[MAC1].rules) == 1
+    assert any(MAC1 in r.getMessage() for r in _warnings(caplog))
+
+
+@pytest.mark.parametrize("bad", ["x", True, 1.5, None, [15]])
+def test_a_bad_fired_level_drops_only_that_level(path, caplog, bad):
+    # Code review finding 3: one bad item must not drop the other fired flags.
+    rules = [{"level": 40, "actions": ["toast"]}, {"level": 15, "actions": ["tone"]}]
+    cfg = _load_reminders(path, {MAC1: {"rules": rules, "fired": [15, bad, 40]}})
+    assert cfg.reminders[MAC1].fired == {15, 40}
+    assert len([r for r in _warnings(caplog) if MAC1 in r.getMessage()]) == 1
+
+
+def test_fired_without_a_matching_rule_is_dropped_with_a_warning(path, caplog):
+    entry = {"rules": [{"level": 15, "actions": ["tone"]}], "fired": [15, 40]}
+    cfg = _load_reminders(path, {MAC1: entry})
+    assert cfg.reminders[MAC1].fired == {15}
+    assert any("40" in r.getMessage() and MAC1 in r.getMessage() for r in _warnings(caplog))
+
+
+@pytest.mark.parametrize(
+    "follow_up",
+    [
+        "x",
+        {"level": 15, "rearm_above": 15, "actions": ["tone"], "tone": None},
+        {"level": 0, "rearm_above": 15, "actions": ["tone"], "tone": None},
+        {"level": 7, "rearm_above": 100, "actions": ["tone"], "tone": None},
+        {"level": True, "rearm_above": 15, "actions": ["tone"], "tone": None},
+        {"level": 7, "rearm_above": 15, "actions": [], "tone": None},
+        {"level": 7, "rearm_above": 15, "actions": ["vibrate"], "tone": None},
+        {"level": 7, "rearm_above": 15, "actions": "tone", "tone": None},
+        {"level": 7, "rearm_above": 15, "actions": ["tone"], "tone": 3},
+    ],
+)
+def test_bad_follow_up_drops_only_that_field(path, caplog, follow_up):
+    entry = {
+        "rules": [{"level": 15, "actions": ["tone"]}],
+        "fired": [15],
+        "follow_up": follow_up,
+    }
+    cfg = _load_reminders(path, {MAC1: entry})
+    assert cfg.reminders[MAC1].follow_up is None
+    assert cfg.reminders[MAC1].fired == {15} and len(cfg.reminders[MAC1].rules) == 1
+    assert any(MAC1 in r.getMessage() for r in _warnings(caplog))
+
+
+def test_follow_up_with_an_unknown_action_among_known_ones_keeps_the_known(path, caplog):
+    follow_up = {"level": 7, "rearm_above": 15, "actions": ["toast", "vibrate"], "tone": "a"}
+    entry = {"rules": [{"level": 15, "actions": ["tone"]}], "follow_up": follow_up}
+    cfg = _load_reminders(path, {MAC1: entry})
+    assert cfg.reminders[MAC1].follow_up == FollowUp(7, 15, frozenset({Action.TOAST}), "a")
+    assert _warnings(caplog)
+
+
+def test_missing_fired_and_follow_up_are_fine(path, caplog):
+    cfg = _load_reminders(path, {MAC1: {"rules": [{"level": 15, "actions": ["tone"]}]}})
+    entry = cfg.reminders[MAC1]
+    assert entry.fired == frozenset() and entry.follow_up is None and not _warnings(caplog)
+
+
+def test_reminder_keys_are_normalised_and_the_first_duplicate_is_kept(path, caplog):
+    first = {"rules": [{"level": 15, "actions": ["tone"]}]}
+    second = {"rules": [{"level": 30, "actions": ["tone"]}]}
+    mac = "02:00:00:00:00:AB"
+    _write(path, {"reminders": {mac.lower(): first, mac: second}})
+    cfg = ConfigStore(path).load()
+    assert list(cfg.reminders) == [mac] and cfg.reminders[mac].rules[0].level == 15
+    assert any("duplicate" in r.getMessage() for r in _warnings(caplog))
+
+
+def test_invalid_reminder_mac_is_dropped(path, caplog):
+    cfg = _load_reminders(path, {"nope": {"rules": []}})
+    assert dict(cfg.reminders) == {} and _warnings(caplog)
+
+
+@pytest.mark.parametrize("raw", [[], "x", 3])
+def test_non_object_reminders_are_empty_not_damaged(path, caplog, raw):
+    cfg = _load_reminders(path, raw)
+    assert dict(cfg.reminders) == {} and cfg.tracked == (MAC1,)
+    assert _warnings(caplog) and not path.with_name(path.name + ".bad").exists()

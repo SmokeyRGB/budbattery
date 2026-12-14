@@ -14,6 +14,13 @@ import pytest
 from budbattery.backend.base import BackendError, Reading, Scan
 from budbattery.backend.fake import FakeBackend
 from budbattery.config import Config, ConfigStore, LastSeen
+from budbattery.reminders import (
+    DEFAULT_RULES,
+    Action,
+    DeviceReminders,
+    FollowUp,
+    Rule,
+)
 from budbattery.service import STALE_AFTER, DeviceService, Snapshot, TrackedState
 
 MAC1 = "02:00:00:00:00:01"
@@ -1060,3 +1067,358 @@ def test_snapshot_seq_increases_with_every_poll_and_track(store):
     svc = make(store, [s1, s1])
     seqs = [svc.snapshot.seq, svc.poll().seq, svc.track(MAC2).seq, svc.poll().seq]
     assert all(a < b for a, b in zip(seqs, seqs[1:], strict=False))
+
+
+# --- change 07: reminders in the service (spec reminder-rules, device-service) ----------------
+
+TONE = frozenset({Action.TONE})
+TOAST = frozenset({Action.TOAST})
+
+
+def live(level, minute=0, mac=MAC1, connected=True):
+    return one(mac, level, connected, at(10, minute))
+
+
+def prep_reminders(store, tracked, reminders):
+    """Write a config with reminder entries, then forget the saves it took."""
+    store.save(Config(tracked=tuple(tracked), reminders=reminders))
+    store.saved.clear()
+
+
+def file_reminders(store):
+    return store.load().reminders
+
+
+def fired_at(snaps):
+    return [s.reminder.threshold if s.reminder else None for s in snaps]
+
+
+def test_config_from_before_reminders_gets_the_default_rule_without_a_save(store):
+    prepare(store, [MAC1])
+    before = store.path.read_text("utf-8")
+    svc = make(store, [live(80)])
+    assert store.saved == [] and store.path.read_text("utf-8") == before
+    assert "reminders" not in before
+    assert svc.snapshot.reminder is None
+    svc2 = make(store, [live(10)])
+    reminder = svc2.poll().reminder
+    assert reminder is not None and (reminder.threshold, reminder.actions) == (15, TONE)
+    assert reminder.tone is None
+
+
+def test_all_rules_deleted_stays_empty_after_a_restart(store):
+    prep_reminders(store, [MAC1], {MAC1: DeviceReminders(())})
+    assert make(store, [live(5)]).poll().reminder is None
+    svc = make(store, [live(5)])
+    assert svc.poll().reminder is None
+    svc.close()
+    assert file_reminders(store)[MAC1] == DeviceReminders(())
+
+
+def test_loading_a_pre_07_config_does_not_write_the_file(store):
+    prepare(store, [MAC1])
+    mtime = store.path.stat().st_mtime_ns
+    make(store, [live(80)])
+    assert store.path.stat().st_mtime_ns == mtime and store.saved == []
+
+
+def test_reminder_only_in_its_own_poll(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(20, 0), live(15, 1), live(14, 2)])
+    snaps = [svc.poll(), svc.poll(), svc.poll()]
+    assert fired_at(snaps) == [None, 15, None]
+    assert svc.snapshot.reminder is None
+
+
+def test_a_superseded_poll_does_not_hand_out_the_reminder_again(store):
+    # Code review finding 2: the stored snapshot never holds the one-off reminder, so neither a
+    # superseded poll nor the snapshot property can return it a second time.
+    prepare(store, [MAC1])
+    backend = GatedBackend([live(20, 0), live(12, 1)])
+    svc = DeviceService(backend, store)
+    results: dict[str, Snapshot] = {}
+    t1 = threading.Thread(target=lambda: results.update(old=svc.poll()), daemon=True)
+    t1.start()
+    assert backend.started[0].wait(5)
+    t2 = threading.Thread(target=lambda: results.update(new=svc.poll()), daemon=True)
+    t2.start()
+    assert backend.started[1].wait(5)
+    backend.gates[1].set()
+    t2.join(5)
+    backend.gates[0].set()
+    t1.join(5)
+    assert not t1.is_alive() and not t2.is_alive()
+    assert results["new"].reminder is not None and results["new"].reminder.threshold == 15
+    assert results["old"].reminder is None and results["old"].seq == results["new"].seq
+    assert svc.snapshot.reminder is None
+
+
+def test_the_reminder_carries_mac_level_and_suggestion(store):
+    prepare(store, [MAC1])
+    reminder = make(store, [live(12)]).poll().reminder
+    assert reminder is not None
+    assert (reminder.mac, reminder.level, reminder.suggested) == (MAC1, 12, 6)
+    assert reminder.follow_up is False and reminder.rearm_above == 15
+
+
+def test_stale_value_does_not_fire(store):
+    prepare(store, [])
+    svc = make(store, [live(10, 0), scan(at(11, 5), rd(MAC1, 10, True, at(11, 5)))])
+    assert svc.poll().reminder is None  # not tracked yet: the 10% value ages unnoticed
+    svc.track(MAC1)
+    snap = svc.poll()
+    assert snap.state is S.STALE and snap.reminder is None
+
+
+def test_disconnected_value_does_not_fire(store):
+    prepare(store, [MAC1])
+    snap = make(store, [live(10, 0, connected=False)]).poll()
+    assert snap.state is S.DISCONNECTED and snap.reminder is None
+
+
+def test_level_not_confirmed_yet_does_not_fire(store):
+    prepare(store, [MAC1])
+    snap = make(store, [live(None, 0)]).poll()
+    assert snap.state is S.NO_LEVEL and snap.reminder is None
+
+
+def test_untracked_device_low_does_not_fire(store):
+    prepare(store, [MAC1])
+    both = scan(at(10), rd(MAC1, 80, True, at(10)), rd(MAC2, 5, True, at(10)))
+    assert make(store, [both]).poll().reminder is None
+
+
+def test_nothing_tracked_never_fires(store):
+    snap = make(store, [live(5)]).poll()
+    assert snap.state is S.NOTHING_TRACKED and snap.reminder is None
+    assert store.saved == []
+
+
+def test_a_failed_poll_holds_no_reminder_and_keeps_the_state(store):
+    prepare(store, [MAC1])
+    svc = DeviceService(
+        ScriptedBackend(live(10), BackendError("x"), live(10, 2)), store, ticking_clock()
+    )
+    assert svc.poll().reminder is not None
+    failed = svc.poll()
+    assert failed.error == "x" and failed.reminder is None
+    assert svc.poll().reminder is None  # the rule stays fired
+
+
+def test_a_failed_poll_before_the_first_scan_does_not_evaluate(store):
+    prepare(store, [MAC1])
+    svc = DeviceService(ScriptedBackend(BackendError("x"), live(10)), store, ticking_clock())
+    assert svc.poll().reminder is None and store.saved == []
+    assert svc.poll().reminder is not None
+
+
+def test_restart_while_low_does_not_repeat_the_reminder(store):
+    prepare(store, [MAC1])
+    assert make(store, [live(12)]).poll().reminder is not None
+    svc = make(store, [live(12, 5)])
+    assert svc.poll().reminder is None
+
+
+def test_restart_after_charging_rearms_the_rule(store):
+    prepare(store, [MAC1])
+    first = make(store, [live(12)])
+    assert first.poll().reminder is not None
+    second = make(store, [live(90, 5), live(14, 6)])
+    assert second.poll().reminder is None
+    assert second.poll().reminder is not None
+
+
+def test_a_poll_that_fires_saves_once_and_a_poll_that_changes_nothing_saves_nothing(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(20, 0), live(20, 1), live(12, 2), live(12, 3), live(12, 4)])
+    svc.poll()
+    assert len(store.saved) == 1  # the first live value is saved as the record
+    store.saved.clear()
+    svc.poll()
+    assert store.saved == []
+    svc.poll()  # fires and the value changed: one save for both
+    assert len(store.saved) == 1
+    assert store.saved[0].reminders[MAC1].fired == {15}
+    store.saved.clear()
+    run(svc, 2)
+    assert store.saved == []
+
+
+def test_a_fire_without_a_value_change_saves_the_fired_flag(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(12, 0), live(12, 1)])
+    svc.poll()
+    assert file_reminders(store)[MAC1].fired == {15}
+    store.saved.clear()
+    svc.poll()
+    assert store.saved == []
+
+
+def test_rearming_is_saved(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(12, 0), live(40, 1)])
+    svc.poll()
+    svc.poll()
+    assert file_reminders(store)[MAC1].fired == frozenset()
+
+
+def test_only_the_lowest_crossed_rule_fires(store):
+    rules = DeviceReminders((Rule(40, TOAST), Rule(15, TONE)))
+    prep_reminders(store, [MAC1], {MAC1: rules})
+    svc = make(store, [live(45, 0), live(10, 1)])
+    assert fired_at([svc.poll(), svc.poll()]) == [None, 15]
+
+
+# -- track ----------------------------------------------------------------------------------
+
+
+def test_first_device_tracked_saves_the_default_rule(store):
+    svc = make(store, [live(80)])
+    snap = svc.track(MAC1)
+    assert snap.reminder is None
+    assert file_reminders(store)[MAC1] == DeviceReminders(DEFAULT_RULES)
+
+
+def test_switch_back_restores_the_rules(store):
+    rules = DeviceReminders((Rule(30, TOAST),))
+    prep_reminders(store, [MAC1], {MAC1: rules})
+    svc = make(store, [live(80)])
+    svc.track(MAC2)
+    assert file_reminders(store)[MAC1] == rules
+    assert file_reminders(store)[MAC2] == DeviceReminders(DEFAULT_RULES)
+    svc.track(MAC1)
+    assert file_reminders(store)[MAC1] == rules
+    assert file_reminders(store)[MAC2] == DeviceReminders(DEFAULT_RULES)
+
+
+def test_fresh_judgment_after_tracking(store):
+    marked = DeviceReminders(DEFAULT_RULES, frozenset({15}))
+    prep_reminders(store, [MAC1], {MAC1: marked, MAC2: marked})
+    svc = make(store, [live(10, 0, MAC2)])
+    snap = svc.track(MAC2)
+    assert snap.reminder is None
+    assert file_reminders(store)[MAC2].fired == frozenset()
+    reminder = svc.poll().reminder
+    assert reminder is not None and (reminder.mac, reminder.threshold) == (MAC2, 15)
+
+
+def test_tracking_clears_the_follow_up_of_the_new_device_only(store):
+    fu = FollowUp(7, 15, TONE, None)
+    prep_reminders(
+        store,
+        [MAC1],
+        {
+            MAC1: DeviceReminders(DEFAULT_RULES, frozenset({15}), fu),
+            MAC2: DeviceReminders(DEFAULT_RULES, frozenset({15}), fu),
+        },
+    )
+    make(store, [live(80)]).track(MAC2)
+    entries = file_reminders(store)
+    assert entries[MAC2].follow_up is None and entries[MAC2].fired == frozenset()
+    assert entries[MAC1].follow_up == fu and entries[MAC1].fired == {15}
+
+
+def test_re_tracking_the_same_device_changes_nothing(store):
+    fu = FollowUp(7, 15, TONE, None)
+    state = DeviceReminders(DEFAULT_RULES, frozenset({15}), fu)
+    prep_reminders(store, [MAC1], {MAC1: state})
+    snap = make(store, [live(80)]).track(MAC1)
+    assert snap.reminder is None
+    assert file_reminders(store)[MAC1] == state
+
+
+# -- remind_again ---------------------------------------------------------------------------
+
+
+def _fired_service(store, level=15, extra=()):
+    prepare(store, [MAC1])
+    svc = make(store, [live(level, 0), *extra])
+    reminder = svc.poll().reminder
+    assert reminder is not None
+    return svc, reminder
+
+
+def test_remind_again_saves_the_follow_up_and_a_new_service_loads_it(store):
+    svc, reminder = _fired_service(store)
+    store.saved.clear()
+    assert svc.remind_again(reminder, 7) is True
+    assert len(store.saved) == 1
+    expected = FollowUp(7, 15, TONE, None)
+    assert file_reminders(store)[MAC1].follow_up == expected
+    assert file_reminders(store)[MAC1].fired == {15}
+
+
+def test_remind_again_publishes_no_snapshot(store):
+    svc, reminder = _fired_service(store)
+    seq = svc.snapshot.seq
+    svc.remind_again(reminder, 7)
+    assert svc.snapshot.seq == seq
+
+
+def test_remind_again_after_the_device_was_switched_is_ignored(store, caplog):
+    svc, reminder = _fired_service(store)
+    svc.track(MAC2)
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.remind_again(reminder, 7) is False
+    assert store.saved == []
+    assert file_reminders(store)[MAC1].follow_up is None
+    assert file_reminders(store)[MAC2].follow_up is None
+    assert any("remind-again" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("n", [0, 15, 16, -3, True, 7.0])
+def test_remind_again_with_a_bad_level_raises_and_changes_nothing(store, n):
+    svc, reminder = _fired_service(store)
+    store.saved.clear()
+    with pytest.raises(ValueError):
+        svc.remind_again(reminder, n)
+    assert store.saved == [] and file_reminders(store)[MAC1].follow_up is None
+
+
+def test_a_follow_up_survives_a_restart_while_the_device_stays_connected(store):
+    svc, reminder = _fired_service(store)
+    svc.remind_again(reminder, 7)
+    restarted = make(store, [live(12, 5)])
+    assert restarted.poll().reminder is None
+    assert file_reminders(store)[MAC1].follow_up == FollowUp(7, 15, TONE, None)
+
+
+def test_the_follow_up_fires_through_poll(store):
+    svc, reminder = _fired_service(store, 15, extra=[live(9, 1), live(7, 2), live(6, 3)])
+    svc.remind_again(reminder, 7)
+    assert fired_at([svc.poll(), svc.poll(), svc.poll()]) == [None, 7, None]
+    assert file_reminders(store)[MAC1].follow_up is None
+    assert file_reminders(store)[MAC1].fired == {15}
+
+
+def test_the_follow_up_reminder_is_marked_and_keeps_rearm_above(store):
+    svc, reminder = _fired_service(store, 15, extra=[live(7, 1)])
+    svc.remind_again(reminder, 7)
+    follow = svc.poll().reminder
+    assert follow is not None and follow.follow_up is True and follow.rearm_above == 15
+    assert (follow.threshold, follow.level, follow.actions) == (7, 7, TONE)
+
+
+def test_a_follow_up_is_dropped_when_the_device_disconnects(store):
+    svc, reminder = _fired_service(store, 15, extra=[live(9, 1, connected=False), live(5, 2)])
+    svc.remind_again(reminder, 7)
+    svc.poll()
+    assert file_reminders(store)[MAC1].follow_up is None
+    assert svc.poll().reminder is None  # nothing left to fire, the 15% rule stays fired
+
+
+def test_a_follow_up_is_dropped_when_the_device_is_charged(store):
+    svc, reminder = _fired_service(store, 15, extra=[live(30, 1)])
+    svc.remind_again(reminder, 7)
+    svc.poll()
+    entry = file_reminders(store)[MAC1]
+    assert entry.follow_up is None and entry.fired == frozenset()
+
+
+def test_service_does_not_load_qt():
+    code = (
+        "import budbattery.service, sys; "
+        "assert not any(m.startswith('PySide6') for m in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-I", "-c", code]).returncode == 0
