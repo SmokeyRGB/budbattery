@@ -100,6 +100,12 @@ def render(snap: Snapshot) -> str:
                 )
             if not d.battery_confirmed and any(o.battery != d.battery for o in others):
                 out.append("  battery note: no node on a connected transport; nodes disagree")
+        if d.connected:
+            out.append(
+                f"  note: the app shows a connected value only once it is confirmed "
+                f"(changed after connect, or {cfgmgr.SETTLE_S:.0f} s; ADR 0024); "
+                f"it may pick another node than this probe"
+            )
         out.append("  nodes:")
         for n in d.nodes:
             out.extend(_render_node(n, "    "))

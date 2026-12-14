@@ -146,7 +146,7 @@ def _conflict_nodes(a, b):
 
 
 def _backend(nodes):
-    return CfgmgrBackend(read_nodes=lambda: nodes, clock=lambda: NOW)
+    return CfgmgrBackend(read_nodes=lambda: nodes, clock=lambda: NOW, settle_s=0)
 
 
 def _conflict_warnings(caplog):

@@ -87,7 +87,7 @@ def _assert_contract(scan):
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_real_and_fake_backend_return_the_same_scan(name):
     nodes, expected = SCENARIOS[name]
-    real = CfgmgrBackend(read_nodes=lambda: nodes, clock=lambda: NOW).read()
+    real = CfgmgrBackend(read_nodes=lambda: nodes, clock=lambda: NOW, settle_s=0).read()
     fake = FakeBackend([expected]).read()
     _assert_contract(real)
     _assert_contract(fake)

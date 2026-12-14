@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-12-09)
 
+Partially superseded by [0024](0024-battery-freshness-after-connect.md) (2026-12-11): the battery value while connected uses only confirmed values, and "most recently changed" comes before "lower value".
+
 Partially superseded by [0019](0019-device-service.md) (2026-12-09): de-duplicating the conflict warning moves from change 03 to change 04.
 
 Partially supersedes [0002](0002-layered-architecture.md): its return type (`Reading` → `Scan`); the rest of 0002 stands. Settles the Proposed battery section of [0017](0017-connected-check-method.md).

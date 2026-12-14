@@ -32,7 +32,7 @@ Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, aler
                                                       |                                 (change 04 bridges them to Qt signals)
                                                 SQLite (history)
 
-Device change events (radio HCI_EVENT, Bluetooth on/off) --> Poller (immediate + follow-up poll)   (change 04b, ADR 0022)
+Device change events (radio HCI_EVENT, Bluetooth on/off) --> Poller (immediate poll + follow-ups at 5, 17 and 22 s, also after start)   (change 04b, ADR 0022/0024)
 ```
 
 ```python
@@ -66,6 +66,7 @@ src/budbattery/
   logs.py            # log file, exception hooks, conflict-warning de-duplication
   backend/ base.py cfgmgr.py winrt_status.py fake.py
            device_events.py  # Windows device-change notifications → immediate polls (DeviceEvents protocol in base.py)
+           freshness.py      # per-run node history: link-up times, value changes (ADR 0024)
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
@@ -90,8 +91,8 @@ tools/                 # not shipped (tray icon render sheet and demo)
 - Windows keeps the last battery value after disconnect, so a separate "connected" check is required. Only show a live value when connected; otherwise "Disconnected · Last seen 3 h ago: 90%".
   - Method (ADR 0017, verified on Windows 10 in change 01): property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the Bluetooth device node, read through `cfgmgr32`. It is undocumented, so Windows 11 is unverified.
   - WinRT `BluetoothDevice.ConnectionStatus` (`winrt-Windows.Devices.Bluetooth`, `winrt-Windows.Devices.Enumeration`) is an optional cross-check and fallback, not a runtime requirement. Node `present` is not a connected signal. Bluetooth off: all nodes not present, WinRT HRESULT `0x800710DF`; never match localised message text.
-- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. The two headset entries seen in change 01 are one physical device that was renamed: one MAC, several nodes under different parent tokens, some stale and disagreeing (hands-free 90%, BLE 70%). The connected check is essential, and the battery value must not be read from "the first node" or by a fixed transport preference (Microsoft does not document one). Rule (validated in change 02, ADR 0018):
-  - While connected, use only a battery-bearing node that is connected or shares a parent token with a connected node of the same MAC. Present nodes come first, then the lower value. If none qualifies, the battery is `None` (S2).
+- Group nodes by Bluetooth MAC (part of the HF device instance ID): one device = one entry. The candidate list contains every device Windows knows (previously connected/paired), most of them disconnected, each possibly with a stale battery value. The two headset entries seen in change 01 are one physical device that was renamed: one MAC, several nodes under different parent tokens, some stale and disagreeing (hands-free 90%, BLE 70%). The connected check is essential, and the battery value must not be read from "the first node" or by a fixed transport preference (Microsoft does not document one). Rule (validated in change 02, ADR 0018; freshness in ADR 0024):
+  - While connected, use only a battery-bearing node that is connected or shares a parent token with a connected node of the same MAC, and only once its value is confirmed: it changed after that link came up, or the link has been up for 15 s (ADR 0024, change 06b). Present nodes come first, then the value that changed most recently since its link came up, then the lower value. If none qualifies or none is confirmed, the battery is `None` (S2).
   - While disconnected, report the last stored value (present node first) as not live.
   - The name comes from the device-level node (`…\Dev_…`), not a service node.
   - Every candidate is logged at debug level.
@@ -134,7 +135,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 |---|---|
 | MVP | cfgmgr32 backend, connected check, tray icon with number, tooltip |
 | MVP | Device list + select one tracked device (persisted); popup with its card; polling |
-| MVP | Immediate update when a device connects or disconnects (`CM_Register_Notification`, change 04b, ADR 0022: the radio's `HCI_EVENT`, Bluetooth instance events for on/off, radio re-opened after removal; poll at once plus a 5 s follow-up; the poll timer stays as a safety net) |
+| MVP | Immediate update when a device connects or disconnects (`CM_Register_Notification`, change 04b, ADR 0022: the radio's `HCI_EVENT`, Bluetooth instance events for on/off, radio re-opened after removal; poll at once plus follow-ups at 5, 17 and 22 s (ADR 0024); the poll timer stays as a safety net) |
 | 2 | Reminder rules (level + actions), default 15% tone, remind-again; settings + autostart |
 | 3 | SQLite history, chart, per-device time-left estimate; connect/disconnect notifications |
 | later | Multi-device tracking; BLE backend (`bleak`, Battery Service 0x2A19) |
