@@ -1,4 +1,4 @@
-<!DOCTYPE html><!-- ADAPTED 2026-12-08 to project decisions. Read design/README.md before using this mock: preview-only controls are not UI; charging, snooze/mute and Win11-only effects were removed; time-left/sparkline/history are non-MVP; tray icon sizes are decided in roadmap change 00. -->
+<!DOCTYPE html><!-- SUPERSEDED 2026-12-14 by reminder_modal_dialog.html (the owner's design, change 08); kept for reference only. UPDATED 2026-12-14 in change 08 for the "Remind again at N%" picker: the dialog design moved from change 00b to change 08. Variants A-D are proposals for the owner. ADAPTED 2026-12-08 to project decisions. Read design/README.md before using this mock: preview-only controls are not UI; charging, snooze/mute and Win11-only effects were removed; time-left/sparkline/history are non-MVP; tray icon sizes are decided in roadmap change 00. -->
 <html lang="en"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -160,111 +160,161 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 <body class="bg-light-surface-dim dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased">
   <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
     <!-- Preview Controls -->
-    <header class="w-full px-gutter-xl py-gutter-lg flex items-center justify-between gap-gutter-md">
-      <div class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
-        <button type="button" data-level-btn="low" class="px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg">Low (18%)</button>
-        <button type="button" data-level-btn="critical" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Critical (8%)</button>
-      </div>
+    <header class="w-full px-gutter-xl py-gutter-lg flex items-center justify-end gap-gutter-md">
       <button type="button" id="theme-toggle" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">contrast</span>
         <span data-design-text-token="label-lg" class="font-label text-label-lg" id="theme-label">Dark mode</span>
       </button>
     </header>
 
-    <!-- Centered Friendly Modal Dialog -->
-    <main class="flex-1 flex items-center justify-center p-gutter-xl">
-      <!-- Low State Dialog (18%) -->
-      <div id="dialog-low" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-title-low" class="w-full max-w-[400px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
-        <div class="flex items-start justify-between gap-gutter-md">
-          <div class="flex items-center gap-gutter-md">
-            <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-warning-container text-light-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container shrink-0">
-              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">headphones</span>
-            </span>
-            <div>
-              <h1 id="dialog-title-low" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h1>
-              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Chime Warm</p>
-            </div>
-          </div>
-          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-warning dark:text-dark-warning">18%</span>
-        </div>
-
-        <div data-component-id="battery-bar-warning" data-component-type="battery-bar" data-component-variant="warning" role="progressbar" aria-valuenow="18" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 18%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-          <div class="h-full w-[18%] rounded-bar bg-light-warning dark:bg-dark-warning"></div>
-        </div>
-
-        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-          Getting low. Plugging in soon will keep your afternoon calls uninterrupted.
-        </p>
-
-        <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
-          <div class="flex items-center gap-gutter-sm">
-            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
-              <span data-design-text-token="label-lg" class="font-label text-label-lg">Remind again at 10%</span>
-            </button>
-            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
-              <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
-            </button>
-          </div>
-        </footer>
-      </div>
-
-      <!-- Critical State Dialog (8%) -->
-      <div id="dialog-critical" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-title-critical" class="hidden w-full max-w-[400px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
+    <!-- Reminder dialog variants A-D, side by side -->
+    <main class="flex-1 p-gutter-xl flex flex-col gap-section">
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-gutter-xl justify-items-center">
+    <section class="flex flex-col items-center gap-gutter-sm">
+      <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">A. Rule reminder</h2>
+      <div id="dialog-a" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-a-title" class="w-full max-w-[460px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
         <div class="flex items-start justify-between gap-gutter-md">
           <div class="flex items-center gap-gutter-md">
             <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-critical-container text-light-on-critical-container dark:bg-dark-critical-container dark:text-dark-on-critical-container shrink-0">
               <span class="material-symbols-outlined text-[24px]" aria-hidden="true">headphones</span>
             </span>
-            <div>
-              <h2 id="dialog-title-critical" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h2>
-              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">Soft Bell</p>
+            <h1 id="dialog-a-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h1>
+          </div>
+          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-critical dark:text-dark-critical">14%</span>
+        </div>
+
+        <div data-component-id="battery-bar-critical" data-component-type="battery-bar" data-component-variant="critical" role="progressbar" aria-valuenow="14" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 14%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+          <div class="h-full w-[14%] rounded-bar bg-light-critical dark:bg-dark-critical"></div>
+        </div>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Your 15% reminder</p>
+
+        <footer class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-xs">
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" aria-label="Lower N" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span></button>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg tabular-nums min-w-[40px] text-center text-light-on-surface dark:text-dark-on-surface">7%</span>
+              <button type="button" aria-label="Raise N"  class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span></button>
             </div>
-          </div>
-          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-critical dark:text-dark-critical">8%</span>
-        </div>
-
-        <div data-component-id="battery-bar-critical" data-component-type="battery-bar" data-component-variant="critical" role="progressbar" aria-valuenow="8" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 8%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
-          <div class="h-full w-[8%] rounded-bar bg-light-critical dark:bg-dark-critical"></div>
-        </div>
-
-        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
-          Almost out of charge. Time to plug in your headphones so they don&#39;t power off mid-session.
-        </p>
-
-        <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
-          <div class="flex items-center gap-gutter-sm">
             <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
-              <span data-design-text-token="label-lg" class="font-label text-label-lg">Remind again at 4%</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Remind again at 7%</span>
             </button>
-            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
-              <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
-            </button>
-          </div>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
+          </button>
         </footer>
       </div>
+    </section>
+    <section class="flex flex-col items-center gap-gutter-sm">
+      <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">B. Follow-up</h2>
+      <div id="dialog-b" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-b-title" class="w-full max-w-[460px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
+        <div class="flex items-start justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-critical-container text-light-on-critical-container dark:bg-dark-critical-container dark:text-dark-on-critical-container shrink-0">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">headphones</span>
+            </span>
+            <h1 id="dialog-b-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h1>
+          </div>
+          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-critical dark:text-dark-critical">7%</span>
+        </div>
+
+        <div data-component-id="battery-bar-critical" data-component-type="battery-bar" data-component-variant="critical" role="progressbar" aria-valuenow="7" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 7%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+          <div class="h-full w-[7%] rounded-bar bg-light-critical dark:bg-dark-critical"></div>
+        </div>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Reminding you again at 7%</p>
+
+        <footer class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-xs">
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" aria-label="Lower N" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span></button>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg tabular-nums min-w-[40px] text-center text-light-on-surface dark:text-dark-on-surface">6%</span>
+              <button type="button" aria-label="Raise N" disabled class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-outline-variant dark:text-dark-outline-variant cursor-not-allowed"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span></button>
+            </div>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Remind again at 6%</span>
+            </button>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
+          </button>
+        </footer>
+      </div>
+      <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">+ is disabled at the highest allowed N (live level &minus; 1): 6% at a live level of 7%. The suggested N for a 7% follow-up is 3%.</p>
+    </section>
+    <section class="flex flex-col items-center gap-gutter-sm">
+      <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">C. No remind-again offer</h2>
+      <div id="dialog-c" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-c-title" class="w-full max-w-[460px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
+        <div class="flex items-start justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-healthy-container text-light-on-healthy-container dark:bg-dark-healthy-container dark:text-dark-on-healthy-container shrink-0">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">headphones</span>
+            </span>
+            <h1 id="dialog-c-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h1>
+          </div>
+          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-healthy dark:text-dark-healthy">38%</span>
+        </div>
+
+        <div data-component-id="battery-bar-healthy" data-component-type="battery-bar" data-component-variant="healthy" role="progressbar" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 38%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+          <div class="h-full w-[38%] rounded-bar bg-light-healthy dark:bg-dark-healthy"></div>
+        </div>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Your 40% reminder</p>
+
+        <footer class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-xs">
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
+          </button>
+        </footer>
+      </div>
+    </section>
+    <section class="flex flex-col items-center gap-gutter-sm">
+      <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">D. Keyboard focus</h2>
+      <div id="dialog-d" data-component-id="dialog-default" data-component-type="dialog" data-component-variant="default" role="dialog" aria-modal="true" aria-labelledby="dialog-d-title" class="w-full max-w-[460px] rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-xl shadow-2xl flex flex-col gap-gutter-lg">
+        <div class="flex items-start justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <span class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-light-critical-container text-light-on-critical-container dark:bg-dark-critical-container dark:text-dark-on-critical-container shrink-0">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">headphones</span>
+            </span>
+            <h1 id="dialog-d-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Example Buds</h1>
+          </div>
+          <span data-design-text-token="display-hero-mobile" class="font-display text-display-hero-mobile tabular-nums text-light-critical dark:text-dark-critical">14%</span>
+        </div>
+
+        <div data-component-id="battery-bar-critical" data-component-type="battery-bar" data-component-variant="critical" role="progressbar" aria-valuenow="14" aria-valuemin="0" aria-valuemax="100" aria-label="Battery level 14%" class="w-full h-2 rounded-bar bg-light-surface-container dark:bg-dark-surface-container-high overflow-hidden">
+          <div class="h-full w-[14%] rounded-bar bg-light-critical dark:bg-dark-critical"></div>
+        </div>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Your 15% reminder</p>
+
+        <footer class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-xs">
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" aria-label="Lower N" class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ring-2 ring-light-primary dark:ring-dark-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span></button>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg tabular-nums min-w-[40px] text-center text-light-on-surface dark:text-dark-on-surface">7%</span>
+              <button type="button" aria-label="Raise N"  class="inline-flex items-center justify-center w-8 h-8 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span></button>
+            </div>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Remind again at 7%</span>
+            </button>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Got it</span>
+          </button>
+        </footer>
+      </div>
+      <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Focus (after the user clicks the dialog)</p>
+    </section>
+      </div>
+    <aside class="max-w-[960px] mx-auto w-full rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-sm">
+      <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Notes for the owner</h2>
+      <ul data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant list-disc pl-gutter-lg flex flex-col gap-gutter-xs">
+        <li>Position (proposed): centred on the primary screen.</li>
+        <li>The dialog is shown without taking focus; the keyboard works after a click into the dialog.</li>
+        <li>Esc = Got it.</li>
+        <li>Toast wording: title "Example Buds &mdash; 14%", text "Your 15% reminder" (follow-up: "Reminding you again at 7%").</li>
+        <li>Questions: Is the picker look OK? Is the position OK? Is the wording OK?</li>
+      </ul>
+    </aside>
     </main>
   </div>
 
   <script>
-    const levelBtns = document.querySelectorAll('[data-level-btn]');
-    const dialogs = {
-      low: document.getElementById('dialog-low'),
-      critical: document.getElementById('dialog-critical'),
-    };
-    levelBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.getAttribute('data-level-btn');
-        dialogs.low.classList.toggle('hidden', target !== 'low');
-        dialogs.critical.classList.toggle('hidden', target !== 'critical');
-        levelBtns.forEach((b) => {
-          const active = b.getAttribute('data-level-btn') === target;
-          b.className = active
-            ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary font-label text-label-lg'
-            : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg';
-        });
-      });
-    });
-
     const themeBtn = document.getElementById('theme-toggle');
     const themeLabel = document.getElementById('theme-label');
     themeBtn.addEventListener('click', () => {
@@ -272,6 +322,5 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       themeLabel.textContent = isDark ? 'Light mode' : 'Dark mode';
     });
   </script>
-
 
 </body></html>

@@ -25,10 +25,14 @@ from budbattery.backend.device_events import CfgmgrDeviceEvents
 from budbattery.config import Config, ConfigStore, default_config_path
 from budbattery.instance import SingleInstance
 from budbattery.poller import Poller
+from budbattery.reminders import Action
 from budbattery.service import DeviceService
 from budbattery.ui.popup import PopupController, register_popup
+from budbattery.ui.reminder_actions import ReminderActions, toast_text
+from budbattery.ui.reminder_dialog import ReminderDialogController
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
 from budbattery.ui.theme import Theme, assets_dir, register_fonts, register_theme
+from budbattery.ui.tones import TonePlayer
 from budbattery.ui.tray import TrayController
 
 log = logging.getLogger(__name__)
@@ -99,7 +103,7 @@ def run(
         on_menu_open=popup.open,
         on_double_click=popup.double_click,
     )
-    poller = Poller(service, poll_interval_ms)
+    poller = Poller(service, poll_interval_ms, **({"now": clock} if clock else {}))
     bridge = _EventBridge()
     bridge.changed.connect(poller.request_poll)
     poller.snapshot.connect(tray.on_snapshot)
@@ -111,6 +115,21 @@ def run(
     popup.trackRequested.connect(poller.track)
     instance.activated.connect(popup.open)  # the instance already logs the activation
     engine: QQmlApplicationEngine | None = QQmlApplicationEngine()
+    # Reminder handlers (change 08, design D10). The dialog's window is created on its first use
+    # in the popup's engine; the tones folder of custom tones sits next to the config file.
+    player = TonePlayer(assets_dir() / "tones", store.path.parent / "tones")
+    dialog = ReminderDialogController(engine)
+    actions = ReminderActions(
+        {
+            Action.TONE: player.play_for,
+            Action.DIALOG: dialog.show,
+            Action.TOAST: lambda reminder, name: tray.show_message(*toast_text(reminder, name)),
+        }
+    )
+    poller.reminderFired.connect(actions.on_reminder)
+    poller.snapshot.connect(dialog.on_snapshot)
+    dialog.remindAgainRequested.connect(poller.remind_again)
+    dialog.remindAfterRequested.connect(poller.remind_again_after)
 
     def log_qml_warnings(warnings: list) -> None:
         for warning in warnings:
@@ -131,6 +150,8 @@ def run(
         if done:
             return
         done = True
+        dialog.close()  # no answer: the same as "Got it"
+        player.stop()
         popup.close()
         poller.stop()
         if events is not None:

@@ -517,3 +517,19 @@ def test_notifier_setup_failure_makes_the_watcher_unavailable(monkeypatch, caplo
     assert watcher.active is False
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
     assert registration._key is None and registration._event is None
+
+
+# -- toast (change 08, design D4) -----------------------------------------------------------------
+
+
+def test_show_message_uses_the_trays_current_icon(make, monkeypatch):
+    controller, _ = make()
+    controller.apply(LEVEL_84)
+    calls = []
+    monkeypatch.setattr(QSystemTrayIcon, "showMessage", lambda self, *args: calls.append(args))
+    controller.show_message("Example Buds — 14%", "Your 15% reminder")
+    title, body, icon, ms = calls[0]
+    assert (title, body) == ("Example Buds — 14%", "Your 15% reminder")
+    assert icon.cacheKey() == controller._tray.icon().cacheKey()
+    assert not icon.isNull()
+    assert ms == tray.TOAST_MS

@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Bluetooth headphone battery tracker for the Windows tray"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["PySide6-Essentials>=6.8"]
+dependencies = ["PySide6-Essentials>=6.8", "PySide6-Addons>=6.8"]
 
 [build-system]
 requires = ["uv_build>=0.10,<0.11"]

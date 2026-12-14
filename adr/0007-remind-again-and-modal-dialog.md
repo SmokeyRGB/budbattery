@@ -4,6 +4,8 @@ Status: Accepted (2026-12-08)
 
 Amended by [0025](0025-reminder-engine.md) (2026-12-14): default N is half the level rounded down (at least 1%, none at 1% or with a lower rule); the follow-up is dropped on charge or disconnect and saved otherwise.
 
+Amended by [0026](0026-reminder-handlers.md) (2026-12-14): "Remind again" also offers minutes (a timed follow-up, which is not saved), so "It is not a timer" no longer holds; the dialog design (including the picker) is made in change 08, not 00b.
+
 ## Context
 The mock's dialog offered "Snooze 30 min" and "Mute today". At low levels earbuds are empty within 30 minutes, so a time snooze is useless.
 

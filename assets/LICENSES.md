@@ -25,8 +25,19 @@ Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution s
 | assets/icons/schedule.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/schedule/materialsymbolsoutlined/schedule_24px.svg | Apache-2.0 | no | 2026-12-09 |
 | assets/icons/settings.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/settings/materialsymbolsoutlined/settings_24px.svg | Apache-2.0 | no | 2026-12-09 |
 | assets/icons/speaker.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/speaker/materialsymbolsoutlined/speaker_24px.svg | Apache-2.0 | no | 2026-12-09 |
+| assets/tones/chime.wav | tone | psykoosiossi | https://freesound.org/people/psykoosiossi/sounds/398661/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/synth.ogg | tone | bluetshirt | https://freesound.org/people/bluetshirt/sounds/570265/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/marimba.wav | tone | joesh2 | https://freesound.org/people/joesh2/sounds/577702/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/bird.ogg | tone | Lunevix | https://freesound.org/people/lunevix/sounds/581314/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/ethereal.wav | tone | newagesoup | https://freesound.org/people/newagesoup/sounds/462089/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/hum.wav | tone | ludvique | https://freesound.org/people/ludvique/sounds/71852/ | CC0-1.0 | no | 2026-12-14 |
+| assets/tones/chord.flac | tone | CAT-FOX_ALEX | https://freesound.org/people/cat-fox_alex/sounds/863769/ | CC0-1.0 | no | 2026-12-14 |
+
+## Changes to the originals
+
+- `assets/tones/ethereal.wav`: cut to 3.0 s with a linear fade-out from 2.5 s (the original is 5.25 s; after 2.5 s it is about 50 dB below its peak). Change 08, 2026-12-14.
+- The other tones are the files as downloaded, renamed to their tone id.
 
 ## Planned
 
 - Icons: further Material Symbols SVGs (Apache 2.0) as later changes need them.
-- Tones (5): 1–2 chimes, 1 nature (bird), 1 deep xylophone/marimba-like, 1 alarm.
