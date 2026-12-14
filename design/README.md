@@ -17,7 +17,7 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 | Windows version | Windows 10 and 11. No Mica, acrylic, backdrop blur or Win11-only effects. "Translucent" surfaces in the mocks are solid or ~95% opaque in the app. We draw rounded corners and shadows ourselves. |
 | Charging | Not tracked (earbuds disconnect in the case). Removed: the "100% Fully charged" rule, the "Charging session ended" activity row. Do not add charging UI. |
 | Reminder rules | A rule = level + a set of actions (tone, dialog, toast). The mocks show the tone as a dropdown plus text; the real rule row also needs level editing and per-action toggles (design in change 00). |
-| Dialog buttons | "Remind again at N%" and "Got it". Removed: "Snooze 30 min", "Mute today". "Remind again" is a one-time lower threshold, not a timer. |
+| Dialog buttons | "Remind again" and "Got it". "Remind again" opens the choices and hides "Got it": minutes (default; 1, 2, 5, 10, 15 min) or levels (levels are the live level minus 10, 20 and 30, above the next lower rule and at least 1%; the switch always shows while minutes are offered; levels are disabled when none is left), one-time ([ADR 0026](../adr/0026-reminder-handlers.md)). Removed: "Snooze 30 min", "Mute today". |
 | Time left, sparkline, history | Non-MVP. Mocks show them; the MVP popup card and dialog render without them. |
 | Detail and Settings windows | Ordinary windows: no "Back to popup" arrow, no theme toggle (Settings → Appearance has System/Light/Dark). |
 | Percent format | `84%` everywhere, no space. |
@@ -27,7 +27,8 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 | Component states | Default, hover, focus and disabled states of button, toggle, list row, battery bar, subgroup header and the "Track this device" selector are in `components/code.html`. |
 | Designed in 00 | Empty/error states (S2–S8, no scan yet, backend error) in `popup_states/`. Device-list subgroups, the disconnected row style and rows without a last-seen time in `tray_popup/`. Keyboard focus styling, hover and disabled states in `components/`. Tray right-click menu in `tray_menu/`. |
 | Disconnected bar | Devices that are not connected show **no** battery bar, in rows and on the S6 card. The mocks still show a hollow dashed bar; ignore it (owner, 2026-12-10, change 05; [ADR 0023](../adr/0023-no-bar-for-disconnected-devices.md)). |
-| Moved to 00b | Rule editor and rule-row level editing, segmented control states, tone upload states including a bad upload, the "Remind again at N%" picker. |
+| Reminder dialog | `reminder_modal_dialog/reminder_modal_dialog.html` (the owner's mock) is the source of truth; `code.html` there is superseded. Its subtitle is the reminder text (e.g. "Your 15% reminder"); time left and the tone name are not shown. The dialog opens centred in the primary screen's work area. |
+| Moved to 00b | Rule editor and rule-row level editing, segmented control states, tone upload states including a bad upload. The "Remind again" picker is designed in change 08, not 00b. |
 
 ## Files
 

@@ -1153,11 +1153,11 @@ def test_a_superseded_poll_does_not_hand_out_the_reminder_again(store):
     assert svc.snapshot.reminder is None
 
 
-def test_the_reminder_carries_mac_level_and_suggestion(store):
+def test_the_reminder_carries_mac_level_and_floor(store):
     prepare(store, [MAC1])
     reminder = make(store, [live(12)]).poll().reminder
     assert reminder is not None
-    assert (reminder.mac, reminder.level, reminder.suggested) == (MAC1, 12, 6)
+    assert (reminder.mac, reminder.level, reminder.floor) == (MAC1, 12, 0)
     assert reminder.follow_up is False and reminder.rearm_above == 15
 
 
@@ -1414,6 +1414,190 @@ def test_a_follow_up_is_dropped_when_the_device_is_charged(store):
     svc.poll()
     entry = file_reminders(store)[MAC1]
     assert entry.follow_up is None and entry.fired == frozenset()
+
+
+# -- remind_again_after (change 08, ADR 0026, spec reminder-rules "timed follow-up") ----------
+
+
+class Clock:
+    """A settable clock for the service."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def _timed_service(store, scans, rules=None):
+    """A service whose first poll (live 14%) fired the 15% rule, plus its clock and reminder."""
+    if rules is None:
+        prepare(store, [MAC1])
+    else:
+        prep_reminders(store, [MAC1], {MAC1: rules})
+    clock = Clock(at(10, 0))
+    svc = make(store, [live(14, 0), *scans], clock=clock)
+    reminder = svc.poll().reminder
+    assert reminder is not None
+    return svc, reminder, clock
+
+
+def test_remind_again_after_sets_a_due_time_and_saves_nothing(store):
+    svc, reminder, clock = _timed_service(store, [])
+    store.saved.clear()
+    seq = svc.snapshot.seq
+    assert svc.remind_again_after(reminder, 10) == at(10, 10)
+    assert store.saved == [] and svc.snapshot.seq == seq
+    assert file_reminders(store)[MAC1].follow_up is None
+
+
+def test_remind_again_after_replaces_a_level_follow_up_with_one_save(store, caplog):
+    svc, reminder, clock = _timed_service(store, [])
+    svc.remind_again(reminder, 7)
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.remind_again_after(reminder, 5) == at(10, 5)
+    assert len(store.saved) == 1 and store.saved[0].reminders[MAC1].follow_up is None
+    assert file_reminders(store)[MAC1].follow_up is None
+    assert file_reminders(store)[MAC1].fired == {15}
+    assert any("follow-up set after 5 min" in r.getMessage() for r in caplog.records)
+
+
+def test_a_level_request_clears_a_timed_follow_up(store):
+    svc, reminder, clock = _timed_service(store, [live(12, 11)])
+    svc.remind_again_after(reminder, 10)
+    assert svc.remind_again(reminder, 5) is True
+    clock.now = at(10, 20)
+    assert svc.poll().reminder is None  # the timed one is gone, the level one (5%) not reached
+    assert file_reminders(store)[MAC1].follow_up == FollowUp(5, 15, TONE, None)
+
+
+@pytest.mark.parametrize("minutes", [0, 61, -1, True, 5.0])
+def test_remind_again_after_out_of_range_raises_and_changes_nothing(store, minutes):
+    svc, reminder, clock = _timed_service(store, [live(12, 11)])
+    svc.remind_again(reminder, 7)
+    store.saved.clear()
+    with pytest.raises(ValueError):
+        svc.remind_again_after(reminder, minutes)
+    assert store.saved == [] and file_reminders(store)[MAC1].follow_up is not None
+    clock.now = at(10, 30)
+    assert svc.poll().reminder is None  # no timed follow-up was set; 12% is above the level one
+
+
+def test_remind_again_after_for_another_device_returns_none(store, caplog):
+    svc, reminder, clock = _timed_service(store, [live(12, 11, MAC2)])
+    svc.track(MAC2)
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.remind_again_after(reminder, 5) is None
+    assert store.saved == []
+    assert any("remind-again" in r.getMessage() for r in caplog.records)
+    clock.now = at(10, 30)
+    snap = svc.poll()  # MAC2's own rule fires (judged afresh), not a timed follow-up
+    assert snap.reminder is None or snap.reminder.after_min is None
+
+
+def test_timed_follow_up_fires_once_when_due_and_still_low(store, caplog):
+    svc, reminder, clock = _timed_service(store, [live(12, 5), live(12, 11), live(12, 12)])
+    svc.remind_again_after(reminder, 10)
+    clock.now = at(10, 11)
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        snap = svc.poll()
+    fired = snap.reminder
+    assert fired is not None
+    assert (fired.after_min, fired.follow_up, fired.threshold, fired.level) == (10, True, 15, 12)
+    assert fired.actions == TONE
+    messages = [r.getMessage() for r in caplog.records]
+    assert "timed follow-up after 10 min fired at level 12%" in messages
+    assert any(m.startswith("reminder fired: threshold 15% at level 12%") for m in messages)
+    assert svc.poll().reminder is None
+
+
+def test_timed_follow_up_not_yet_due_is_kept(store):
+    svc, reminder, clock = _timed_service(store, [live(12, 9), live(12, 11)])
+    svc.remind_again_after(reminder, 10)
+    clock.now = at(10, 9)
+    assert svc.poll().reminder is None
+    clock.now = at(10, 10)
+    assert svc.poll().reminder is not None
+
+
+def test_timed_follow_up_due_without_a_level_fires_at_the_next_live_poll(store):
+    scans = [live(None, 11), live(12, 12)]
+    svc, reminder, clock = _timed_service(store, scans)
+    svc.remind_again_after(reminder, 10)
+    clock.now = at(10, 11)
+    assert svc.poll().reminder is None
+    clock.now = at(10, 12)
+    assert svc.poll().reminder is not None
+
+
+def test_timed_follow_up_is_dropped_when_charged(store, caplog):
+    svc, reminder, clock = _timed_service(store, [live(30, 5), live(12, 11)])
+    svc.remind_again_after(reminder, 10)
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        svc.poll()
+    assert "timed follow-up after 10 min dropped without firing" in [
+        r.getMessage() for r in caplog.records
+    ]
+    clock.now = at(10, 11)
+    # The 15% rule re-armed at 30% and fires again at 12%: a plain rule reminder, not the timed one.
+    later = svc.poll().reminder
+    assert later is not None and later.after_min is None and later.follow_up is False
+
+
+def test_timed_follow_up_is_dropped_when_disconnected(store):
+    scans = [live(12, 5, connected=False), live(12, 11)]
+    svc, reminder, clock = _timed_service(store, scans)
+    svc.remind_again_after(reminder, 10)
+    svc.poll()
+    clock.now = at(10, 11)
+    after = svc.poll().reminder  # the 15% rule fired at 14% and stays fired: nothing comes
+    assert after is None
+
+
+def test_a_later_reminder_fires_instead_and_the_timed_follow_up_is_gone(store, caplog):
+    rules = DeviceReminders((Rule(15, TONE), Rule(10, TOAST)))
+    svc, reminder, clock = _timed_service(store, [live(9, 5), live(9, 11)], rules)
+    svc.remind_again_after(reminder, 10)
+    clock.now = at(10, 5)
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        later = svc.poll().reminder
+    assert later is not None and (later.threshold, later.after_min) == (10, None)
+    assert later.actions == TOAST
+    assert "timed follow-up after 10 min dropped without firing" in [
+        r.getMessage() for r in caplog.records
+    ]
+    clock.now = at(10, 11)
+    assert svc.poll().reminder is None
+
+
+def test_a_timed_follow_up_does_not_survive_a_restart(store):
+    svc, reminder, clock = _timed_service(store, [])
+    svc.remind_again_after(reminder, 1)
+    svc.close()
+    restarted = make(store, [live(12, 5)], clock=Clock(at(10, 30)))
+    assert restarted.poll().reminder is None
+
+
+def test_tracking_another_device_and_back_drops_the_timed_follow_up(store):
+    scans = [live(80, 1, MAC2), live(12, 12)]
+    svc, reminder, clock = _timed_service(store, scans)
+    svc.remind_again_after(reminder, 10)
+    svc.track(MAC2)
+    svc.track(MAC1)
+    clock.now = at(10, 11)
+    snap = svc.poll()
+    assert snap.reminder is None or snap.reminder.after_min is None
+
+
+def test_close_keeps_the_timed_follow_up_for_a_cancelled_session_end(store):
+    svc, reminder, clock = _timed_service(store, [live(12, 11)])
+    svc.remind_again_after(reminder, 1)
+    svc.close()  # Windows announced a logoff; the user cancelled it and the app keeps running
+    clock.now = at(10, 11)
+    fired = svc.poll().reminder
+    assert fired is not None and (fired.after_min, fired.follow_up) == (1, True)
 
 
 def test_service_does_not_load_qt():

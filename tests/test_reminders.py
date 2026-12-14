@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -12,8 +13,10 @@ from budbattery.reminders import (
     FollowUp,
     Reminder,
     Rule,
+    TimedFollowUp,
     evaluate,
-    suggested_remind_again,
+    evaluate_timed,
+    lower_rule_floor,
     with_follow_up,
 )
 
@@ -114,25 +117,23 @@ def test_follow_up_needs_actions():
     assert FollowUp(1, 2, TONE, None).level == 1 and FollowUp(98, 99, TONE, None).rearm_above == 99
 
 
-# --- 4.1 suggested N ------------------------------------------------------------------------
+# --- 4.1 lower rule floor -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "level, rules, expected",
     [
-        (15, [15], 7),  # Half the level
-        (38, [40, 15], None),  # Lower rule exists
-        (2, [15], 1),  # Floor
-        (1, [15], None),  # Nothing below
-        (0, [15], None),
-        (10, [15], 5),
-        (3, [15], 1),
-        (15, [], 7),
-        (15, [15, 15 + 20], 7),
+        (15, [15], 0),  # A rule equal to the level is not below it
+        (15, [], 0),  # No rules
+        (40, [99], 0),  # No lower rule
+        (40, [99, 15], 15),  # The lower rule
+        (40, [30, 15, 20, 99], 30),  # The highest of several lower rules
+        (1, [15], 0),
+        (0, [15], 0),
     ],
 )
-def test_suggested_remind_again(level, rules, expected):
-    assert suggested_remind_again(level, [Rule(n, TONE) for n in rules]) == expected
+def test_lower_rule_floor(level, rules, expected):
+    assert lower_rule_floor(level, [Rule(n, TONE) for n in rules]) == expected
 
 
 # --- 4.2 evaluation -------------------------------------------------------------------------
@@ -261,7 +262,7 @@ def test_no_level_while_connected_changes_nothing():
 
 def test_level_zero_fires_the_lowest_rule():
     state, reminder = step(dr(40, 15), 0)
-    assert reminder is not None and reminder.threshold == 15 and reminder.suggested is None
+    assert reminder is not None and reminder.threshold == 15 and reminder.floor == 0
     assert state.fired == {40, 15}
 
 
@@ -289,14 +290,21 @@ def test_default_rule_fires():
         actions=TONE,
         tone=None,
         follow_up=False,
-        suggested=5,
+        floor=0,
         rearm_above=15,
     )
 
 
-def test_a_lower_rule_removes_the_suggestion():
+def test_a_lower_rule_sets_the_floor():
     _, reminder = step(dr(40, 15), 38)
-    assert reminder is not None and reminder.suggested is None
+    assert reminder is not None and reminder.threshold == 40 and reminder.floor == 15
+
+
+def test_a_follow_up_reminder_carries_the_floor():
+    fu = FollowUp(30, 99, TONE, None)
+    state = DeviceReminders((Rule(99, TONE), Rule(15, TONE)), frozenset({99}), fu)
+    _, reminder = step(state, 28)
+    assert reminder is not None and reminder.follow_up is True and reminder.floor == 15
 
 
 # --- 4.3 with_follow_up ---------------------------------------------------------------------
@@ -310,7 +318,7 @@ def _reminder(**changes):
         actions=TOAST,
         tone="chime",
         follow_up=False,
-        suggested=7,
+        floor=0,
         rearm_above=15,
     )
     return Reminder(**{**base, **changes})
@@ -366,3 +374,109 @@ def test_reminder_logic_runs_without_qt():
     )
     result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+# --- change 08: timed follow-up (ADR 0026, spec reminder-rules) --------------------------------
+
+T0 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+
+
+def timed(minutes=10, rearm_above=15, actions=TONE, tone=None, due=None):
+    return TimedFollowUp(
+        due or T0 + timedelta(minutes=minutes), minutes, rearm_above, actions, tone
+    )
+
+
+def step_timed(pending, level, now=T0, connected=True, fired=False, rules=DEFAULT_RULES):
+    return evaluate_timed(pending, rules, MAC, level, connected, now, fired)
+
+
+@pytest.mark.parametrize("minutes", [0, 61, -1, True, 5.0, "5"])
+def test_timed_follow_up_minutes_are_validated(minutes):
+    with pytest.raises(ValueError):
+        TimedFollowUp(T0, minutes, 15, TONE, None)
+
+
+@pytest.mark.parametrize("above", [0, 100, True, 15.0])
+def test_timed_follow_up_rearm_above_is_validated(above):
+    with pytest.raises(ValueError):
+        TimedFollowUp(T0, 10, above, TONE, None)
+
+
+def test_timed_follow_up_boundaries_and_other_fields_are_validated():
+    assert TimedFollowUp(T0, 1, 1, TONE, None).minutes == 1
+    assert TimedFollowUp(T0, 60, 99, TONE, None).rearm_above == 99
+    with pytest.raises(ValueError):
+        TimedFollowUp(T0, 10, 15, frozenset(), None)
+    with pytest.raises(ValueError):
+        TimedFollowUp(T0, 10, 15, TONE, 3)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        TimedFollowUp("soon", 10, 15, TONE, None)  # type: ignore[arg-type]
+
+
+def test_reminder_after_min_is_the_last_field_and_defaults_to_none():
+    reminder = Reminder(MAC, 15, 12, TONE, None, False, 6, 15)
+    assert reminder.after_min is None
+
+
+def test_timed_none_gives_nothing():
+    assert step_timed(None, 10) == (None, None)
+
+
+def test_timed_disconnected_is_dropped():
+    assert step_timed(timed(), 10, now=T0 + timedelta(minutes=20), connected=False) == (None, None)
+
+
+def test_timed_is_dropped_when_another_reminder_fired():
+    assert step_timed(timed(), 10, now=T0 + timedelta(minutes=20), fired=True) == (None, None)
+
+
+def test_timed_without_a_level_is_kept_even_when_due():
+    pending = timed()
+    assert step_timed(pending, None, now=T0 + timedelta(minutes=20)) == (pending, None)
+
+
+def test_timed_above_the_threshold_is_dropped():
+    assert step_timed(timed(), 16, now=T0 + timedelta(minutes=20)) == (None, None)
+
+
+def test_timed_at_the_threshold_is_not_dropped():
+    pending = timed()
+    assert step_timed(pending, 15, now=T0) == (pending, None)
+
+
+def test_timed_not_yet_due_is_kept():
+    pending = timed()
+    assert step_timed(pending, 12, now=T0 + timedelta(minutes=9)) == (pending, None)
+
+
+def test_timed_due_and_low_fires_and_is_removed():
+    pending = timed(10, actions=DIALOG, tone="chime")
+    left, reminder = step_timed(pending, 12, now=T0 + timedelta(minutes=11))
+    assert left is None
+    assert reminder == Reminder(MAC, 15, 12, DIALOG, "chime", True, 0, 15, after_min=10)
+
+
+def test_timed_fires_exactly_at_the_due_time():
+    left, reminder = step_timed(timed(), 12, now=T0 + timedelta(minutes=10))
+    assert left is None and reminder is not None and reminder.after_min == 10
+
+
+def test_timed_due_without_a_level_fires_at_the_next_poll_with_one():
+    pending = timed()
+    due = T0 + timedelta(minutes=10)
+    kept, reminder = step_timed(pending, None, now=due)
+    assert (kept, reminder) == (pending, None)
+    left, reminder = step_timed(kept, 12, now=due + timedelta(seconds=30))
+    assert left is None and reminder is not None and reminder.level == 12
+
+
+def test_timed_floor_is_zero_without_a_lower_rule():
+    _, reminder = step_timed(timed(), 14, now=T0 + timedelta(minutes=10))
+    assert reminder is not None and reminder.floor == 0
+
+
+def test_timed_floor_is_the_highest_lower_rule():
+    rules = (Rule(15, TONE), Rule(10, TONE))
+    _, reminder = step_timed(timed(), 14, now=T0 + timedelta(minutes=10), rules=rules)
+    assert reminder is not None and reminder.floor == 10

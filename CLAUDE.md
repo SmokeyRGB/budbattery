@@ -57,7 +57,7 @@ Planned layout (create files only when a change needs them, YAGNI):
 
 ```
 pyproject.toml
-assets/ (fonts, icons as SVG, tones) + LICENSES.md
+assets/ (fonts, icons as SVG, tones/) + LICENSES.md
 src/budbattery/
   __main__.py        # entry point (`--debug`), calls app.main()
   app.py             # run(): single instance, logging, QApplication, wiring, shutdown
@@ -70,7 +70,9 @@ src/budbattery/
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
-  ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py + qml/ (popup, detail, settings, dialog, components)
+  ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py
+     reminder_actions.py tones.py reminder_dialog.py (change 08)
+     + qml/ (popup, detail, settings, ReminderDialog.qml, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 spikes/                # not shipped (e.g. device_events/)
@@ -110,11 +112,11 @@ tools/                 # not shipped (tray icon render sheet and demo)
 ## Reminders
 
 - A **rule** = battery level threshold + a set of **actions**: signal tone, popup (modal dialog), toast (Windows notification). Each action is optional within a rule, at least one required. One handler per action kind in the UI layer; the set must be extensible. Several rules per tracked device; users can add, edit (level and actions) and remove them. Rule colour (green/amber/red) is derived from the level, not stored.
-- **Signal tone:** chosen per rule from the five tones shipped with the app (1–2 chimes, one nature sound such as a bird, one deep xylophone/marimba-like tone, one alarm; licences per the hard constraint above) or a user-uploaded audio file (copied into app data so it survives the original being moved). "No sound" is the absence of the tone action.
-- **Default rule on first run: signal tone at 15%.** The user can edit or delete it.
+- **Signal tone:** chosen per rule from the seven CC0 tones shipped with the app (chime, synth, marimba, bird, ethereal, hum, chord; no alarm; ADR 0026; licences per the hard constraint above) or a user-uploaded audio file (copied into app data so it survives the original being moved). "No sound" is the absence of the tone action.
+- **Default rule on first run: signal tone at 15%.** The user can edit or delete it. Default tone: chime (change 08).
 - A rule is armed until it fires. The first confirmed live level at or below its threshold fires it once, also right after start, reconnect or tracking; it re-arms when a live level rises above the threshold. Fired flags are saved, so a restart does not repeat a reminder. Only the lowest crossed rule fires, at most one reminder per poll. Never fire from stale, unconfirmed or disconnected values. No rules that fire on rising levels (ADR 0025).
 - Rules, fired flags and the follow-up are stored per device and kept when another device is tracked; tracking a device judges it afresh (ADR 0025).
-- **Dialog buttons: "Remind again at N%" and "Got it".** "Remind again at N%" creates a one-time follow-up threshold below the current level (N is adjustable in the dialog). It is not a time-based snooze: at low levels the device would be empty within 30 minutes. There is no "Mute today". Default N is half the fired level, rounded down, at least 1%, none when the level is 1% or a lower rule exists; the follow-up is dropped on charge or disconnect (ADR 0025). The picker UI is designed in 00b/08.
+- **Dialog buttons: "Remind again" and "Got it".** "Remind again" opens two modes (ADR 0025, ADR 0026): minutes (default; 1, 2, 5, 10 or 15 min) or levels (one-time threshold below the current level). There is no "Mute today". Level mode: levels are the live level minus 10, 20 and 30, above the next lower rule and at least 1%; the switch always shows while minutes are offered; levels are disabled when none is left; the follow-up is dropped on charge or disconnect and saved otherwise. Timed follow-up: fires once at the first poll at or after the due time whose confirmed live level is at or below the rule's threshold, with the rule's actions and tone; the app polls at the due time; not saved; dropped on disconnect, charge above the threshold, a later reminder, tracking another device and quit. One pending follow-up per device across both kinds. The dialog is designed in change 08 (`design/reminder_modal_dialog/reminder_modal_dialog.html`).
 - The dialog is modal but must not steal keyboard focus (show always-on-top without activation) so a stray Enter during a call or game cannot dismiss it.
 - Reminder logic (crossing, re-arm, follow-up thresholds) lives in `reminders.py`, pure and unit-tested with fake readings. Handlers (sound, dialog, toast) live in the UI layer.
 
@@ -143,6 +145,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 
 ## Tooling and conventions
 
+- Dependencies: `PySide6-Essentials` and `PySide6-Addons` (same version; only QtMultimedia is imported from Addons, for tone playback, ADR 0026).
 - Python with `uv`; lint/format `ruff`; tests `pytest`. Packaging: PyInstaller (`--onefile --noconsole`) or Nuitka.
 - Backend, service and reminder logic must be testable without Qt and without hardware (use `fake.py`).
 - Device names and MACs in tests, fixtures, docs and mocks are synthetic. Real MACs from the owner's machine never go into the repo. No personal names, emails or local paths either: the repo says "the owner". `tests/test_repo_privacy.py` enforces this; its name check reads a local, git-ignored `.privacy-denylist.txt` (one term per line), so create that file on a fresh clone.

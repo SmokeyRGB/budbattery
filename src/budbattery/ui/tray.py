@@ -27,6 +27,7 @@ from budbattery.ui.tray_menu import TrayMenu
 log = logging.getLogger(__name__)
 
 TOOLTIP_MAX = 127  # Windows limit for a notification-area tooltip, in UTF-16 units
+TOAST_MS = 10_000  # how long a reminder's notification asks to stay (Windows may shorten it)
 RESHOW_CHECK_MS = 1_000  # after a theme change: how often to look for the restored tray icon
 RESHOW_LIMIT_MS = 60_000  # re-send at the latest this long after the theme change (design D6)
 
@@ -205,6 +206,10 @@ class TrayController(QObject):
     def geometry(self) -> QRect:
         """The icon's rectangle in screen pixels; empty while Windows has no position for it."""
         return self._tray.geometry()
+
+    def show_message(self, title: str, body: str) -> None:
+        """A toast notification with the tray's current icon (change 08, design D4)."""
+        self._tray.showMessage(title, body, self._tray.icon(), TOAST_MS)
 
     def hide(self) -> None:
         self._reshow_timer.stop()

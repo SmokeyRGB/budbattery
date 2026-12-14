@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Slot
@@ -14,9 +15,10 @@ from budbattery.poller import Poller
 class Snap(str):
     """A fake snapshot: compares like its text, carries a `seq` like the real Snapshot."""
 
-    def __new__(cls, text, seq):
+    def __new__(cls, text, seq, reminder=None):
         obj = super().__new__(cls, text)
         obj.seq = seq
+        obj.reminder = reminder
         return obj
 
 
@@ -45,8 +47,13 @@ class Receiver(QObject):
     def __init__(self):
         super().__init__()
         self.snapshots = []
+        self.reminders = []
         self.threads = []
         self.failures = 0
+
+    @Slot(object)
+    def on_reminder(self, snap):
+        self.reminders.append(snap)
 
     @Slot(object)
     def on_snapshot(self, snap):
@@ -72,10 +79,11 @@ def pump(condition, timeout=5.0):
 def make(qapp):
     made = []
 
-    def factory(service, interval_ms=20, follow_ups_ms=(60_000,)):
-        p = Poller(service, interval_ms, follow_ups_ms)
+    def factory(service, interval_ms=20, follow_ups_ms=(60_000,), **kwargs):
+        p = Poller(service, interval_ms, follow_ups_ms, **kwargs)
         r = Receiver()
         p.snapshot.connect(r.on_snapshot)
+        p.reminderFired.connect(r.on_reminder)
         p.failed.connect(r.on_failed)
         made.append(p)
         return p, r
@@ -427,20 +435,27 @@ class TimedService(FakeService):
         self.times = []
 
     def poll(self):
-        self.times.append(time.monotonic())
+        self.times.append(time.perf_counter())  # monotonic ticks in ~15.6 ms on Windows
         return super().poll()
 
 
 def test_the_schedule_runs_in_order_once(make):
     svc = TimedService()
     p, _ = make(svc, interval_ms=60_000, follow_ups_ms=SCHEDULE)
+    # Time the follow-up timer in the UI thread with `perf_counter`. On Windows `monotonic` ticks
+    # in ~15.6 ms steps, so a 70 ms gap could measure as 62 ms (flaky: 2 of 8 runs on main).
+    fired = []
+    p._follow_up.timeout.connect(lambda: fired.append(time.perf_counter()))
+    start = time.perf_counter()
     p.request_poll()
     assert pump(lambda: svc.calls >= 3)
     settle(0.3)
     assert svc.calls == 3
-    first, second, third = svc.times
-    assert second - first >= 0.045
-    assert third - second >= 0.065  # the second step is the offset difference (70 ms)
+    assert len(fired) == 2
+    assert fired[0] - start >= 0.045
+    # The next step starts when the previous one fires, so their gap is at least the offset
+    # difference (70 ms).
+    assert fired[1] - fired[0] >= 0.065
 
 
 def test_a_report_during_the_schedule_restarts_it_from_the_first_offset(make):
@@ -509,7 +524,7 @@ def test_the_schedule_counts_from_the_end_of_the_first_poll_not_from_start(make)
     pump(lambda: False, timeout=0.3)  # longer than the first offset: it must not have started yet
     assert not p._follow_up.isActive()
     svc.block = False
-    ended = time.monotonic()
+    ended = time.perf_counter()
     svc.release.set()
     assert pump(lambda: svc.calls >= 2)
     assert svc.times[1] - ended >= 0.18  # offset[0] after the first poll ended, not at once
@@ -523,7 +538,7 @@ def test_a_report_before_the_first_poll_ends_is_not_restarted_by_its_end(make):
     p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(400, 600))
     p.start()
     assert pump(svc.entered.is_set)
-    requested = time.monotonic()
+    requested = time.perf_counter()
     p.request_poll()  # queued behind the first poll; the schedule counts from here
     assert p._schedule_after_first_poll is False
     pump(lambda: False, timeout=0.3)
@@ -563,3 +578,224 @@ def test_the_last_follow_up_is_after_the_settle_time_counted_from_the_first():
 
     first, last = poller_module.FOLLOW_UPS_MS[0], poller_module.FOLLOW_UPS_MS[-1]
     assert last - first >= SETTLE_S * 1000 + 1000
+
+
+# --- reminders and "Remind again" (change 08, design D1, D7, D12) ---
+
+
+def test_a_reminder_is_emitted_once_even_when_its_snapshot_is_older(make):
+    p, r = make(FakeService())
+    p._result.emit(Snap("newer", 5))  # e.g. a selection that finished first
+    p._result.emit(Snap("older", 4, reminder="r"))
+    assert pump(lambda: len(r.reminders) == 1)
+    pump(lambda: False, timeout=0.1)
+    assert r.reminders == ["older"]
+    assert r.snapshots == ["newer"]  # the older snapshot itself is still dropped
+
+
+def test_a_snapshot_without_a_reminder_emits_no_reminder(make):
+    p, r = make(FakeService())
+    p._result.emit(Snap("plain", 1))
+    assert pump(lambda: r.snapshots == ["plain"])
+    assert r.reminders == []
+
+
+def test_a_current_snapshot_with_a_reminder_emits_both(make):
+    p, r = make(FakeService())
+    p._result.emit(Snap("fired", 1, reminder="r"))
+    assert pump(lambda: r.snapshots == ["fired"])
+    assert r.reminders == ["fired"]
+
+
+def test_the_snapshot_is_emitted_before_its_reminder(make):
+    p, _ = make(FakeService())
+    order = []
+    p.snapshot.connect(lambda s: order.append(("snapshot", str(s))))
+    p.reminderFired.connect(lambda s: order.append(("reminder", str(s))))
+    p._result.emit(Snap("fired", 1, reminder="r"))
+    assert pump(lambda: len(order) == 2)
+    assert order == [("snapshot", "fired"), ("reminder", "fired")]
+
+
+def test_an_older_snapshot_with_a_reminder_emits_only_the_reminder(make):
+    p, r = make(FakeService())
+    p._result.emit(Snap("newer", 5))
+    assert pump(lambda: r.snapshots == ["newer"])
+    p._result.emit(Snap("older", 4, reminder="r"))
+    assert pump(lambda: r.reminders == ["older"])
+    pump(lambda: False, timeout=0.1)
+    assert r.snapshots == ["newer"]
+
+
+def test_nothing_is_emitted_after_stop_including_reminders(make):
+    p, r = make(FakeService())
+    p.stop()
+    p._result.emit(Snap("late", 1, reminder="r"))
+    pump(lambda: False, timeout=0.2)
+    assert r.snapshots == [] and r.reminders == []
+
+
+class RemindService(TrackService):
+    def __init__(self, due=None):
+        super().__init__()
+        self.log = []
+        self.again_entered = threading.Event()
+        self.again_release = threading.Event()
+        self.again_block = False
+        self.again_error = None
+        self.due = due
+
+    def track(self, mac):
+        snap = super().track(mac)
+        self.log.append(("track", mac))
+        return snap
+
+    def _again(self, entry):
+        self.again_entered.set()
+        if self.again_block and not self.again_release.wait(10):
+            raise AssertionError("remind_again was never released")
+        self.log.append(entry)
+        if self.again_error is not None:
+            raise self.again_error
+
+    def remind_again(self, reminder, level):
+        self._again(("again", reminder, level))
+        return True
+
+    def remind_again_after(self, reminder, minutes):
+        self._again(("after", reminder, minutes))
+        return self.due
+
+
+def test_track_then_remind_again_run_in_call_order(make):
+    svc = RemindService()
+    svc.track_block = True
+    p, r = make(svc)
+    p.track("A")
+    p.remind_again("rem", 5)
+    assert svc.track_entered.wait(2)
+    pump(lambda: False, timeout=0.15)
+    assert not svc.again_entered.is_set()  # waits for the track before it
+    svc.track_release.set()
+    assert pump(svc.again_entered.is_set)
+    assert pump(lambda: len(svc.log) == 2)
+    assert svc.log == [("track", "A"), ("again", "rem", 5)]
+    assert pump(lambda: r.snapshots == ["tracked-A"])  # remind_again emits no snapshot
+
+
+def test_wait_joins_a_pending_remind_again(make):
+    svc = RemindService()
+    svc.again_block = True
+    p, _ = make(svc)
+    p.remind_again("rem", 5)
+    assert svc.again_entered.wait(2)
+    p.stop()
+    assert p.wait(0.1) is False
+    svc.again_release.set()
+    assert p.wait(2) is True
+    assert svc.log == [("again", "rem", 5)]
+
+
+def test_remind_again_slot_returns_at_once_while_the_save_blocks(make):
+    svc = RemindService()
+    svc.again_block = True
+    p, _ = make(svc)
+    started = time.monotonic()
+    p.remind_again("rem", 5)
+    p.remind_again_after("rem", 10)
+    assert time.monotonic() - started < 1.0
+    assert svc.again_entered.wait(2)
+    svc.again_release.set()
+    assert pump(lambda: len(svc.log) == 2)
+
+
+@pytest.mark.parametrize("error", [ValueError("N out of range"), RuntimeError("disk full")])
+def test_remind_again_error_is_logged_and_the_poller_keeps_working(make, caplog, error):
+    svc = RemindService()
+    svc.again_error = error
+    p, r = make(svc)
+    p.remind_again("rem", 5)
+    p.remind_again_after("rem", 10)
+    assert pump(lambda: len(svc.log) == 2)
+    assert pump(lambda: len([x for x in caplog.records if x.levelno >= logging.WARNING]) == 2)
+    kinds = {x.levelno for x in caplog.records if x.levelno >= logging.WARNING}
+    assert kinds == ({logging.WARNING} if isinstance(error, ValueError) else {logging.ERROR})
+    p.poll_now()
+    assert pump(lambda: len(r.snapshots) == 1)
+    assert r.failures == 0
+
+
+def test_remind_again_after_stop_does_nothing(make):
+    svc = RemindService()
+    p, _ = make(svc)
+    p.stop()
+    p.remind_again("rem", 5)
+    p.remind_again_after("rem", 5)
+    pump(lambda: False, timeout=0.2)
+    assert svc.log == []
+
+
+def test_a_timed_follow_up_polls_at_its_due_time(make):
+    due = datetime.now(UTC) + timedelta(milliseconds=80)
+    svc = RemindService(due=due)
+    p, _ = make(svc, interval_ms=60_000)
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.again_entered.is_set())
+    pump(lambda: False, timeout=0.03)
+    assert svc.calls == 0  # not before it is due
+    assert pump(lambda: svc.calls >= 1)
+    assert datetime.now(UTC) >= due - timedelta(milliseconds=15)
+
+
+def test_a_due_time_in_the_past_polls_at_once(make):
+    svc = RemindService(due=datetime.now(UTC) - timedelta(seconds=5))
+    p, _ = make(svc, interval_ms=60_000)
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.calls >= 1)
+
+
+def test_the_due_time_uses_the_injected_clock(make):
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    svc = RemindService(due=base + timedelta(milliseconds=80))
+    p, _ = make(svc, interval_ms=60_000, now=lambda: base)
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.calls >= 1)
+
+
+def test_the_due_poll_is_one_plain_poll_without_a_follow_up_schedule(make):
+    due = datetime.now(UTC) + timedelta(milliseconds=30)
+    svc = RemindService(due=due)
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(40, 90))
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.calls >= 1)
+    settle(0.4)  # a follow-up schedule would have added two more polls
+    assert svc.calls == 1
+
+
+def test_due_delay_is_rounded_up_plus_the_margin():
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    margin = poller_module.DUE_MARGIN_MS
+    assert margin == 50
+    assert poller_module.due_delay_ms(now + timedelta(microseconds=1_000_400), now) == 1001 + margin
+    assert poller_module.due_delay_ms(now + timedelta(seconds=2), now) == 2000 + margin
+    assert poller_module.due_delay_ms(now - timedelta(seconds=5), now) == margin
+
+
+def test_no_poll_after_stop_when_the_follow_up_was_not_yet_due(make):
+    svc = RemindService(due=datetime.now(UTC) + timedelta(milliseconds=150))
+    p, _ = make(svc, interval_ms=60_000)
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.again_entered.is_set())
+    pump(lambda: False, timeout=0.05)  # the due time reached the UI thread; the timer is armed
+    p.stop()
+    pump(lambda: False, timeout=0.4)
+    assert svc.calls == 0
+
+
+def test_no_timer_is_armed_when_the_service_returns_no_due_time(make):
+    svc = RemindService(due=None)
+    p, _ = make(svc, interval_ms=60_000)
+    p.remind_again_after("rem", 1)
+    assert pump(lambda: svc.again_entered.is_set())
+    pump(lambda: False, timeout=0.2)
+    assert svc.calls == 0

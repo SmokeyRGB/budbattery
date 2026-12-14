@@ -206,6 +206,8 @@ SIZES: dict[str, int | float] = {
     "shadow_offset_y": 12,
     "shadow_opacity_light": 0.14,
     "shadow_opacity_dark": 0.45,
+    "disabled_opacity": 0.38,  # change 08: a disabled control (design/components/code.html)
+    "hover_opacity": 0.9,  # change 08: a filled button under the pointer
 }
 
 # Shadows are black in both modes; the tray menu draws its shadow in rings of these alphas

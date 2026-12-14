@@ -213,6 +213,8 @@ sizes:
   shadow-offset-y: 12px
   shadow-opacity-light: 0.14
   shadow-opacity-dark: 0.45
+  disabled-opacity: 0.38
+  hover-opacity: 0.9
 shadow:
   colour: "#000000"
   menu-alphas: [1, 1, 2, 2, 3, 3, 4, 4]

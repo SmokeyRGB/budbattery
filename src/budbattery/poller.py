@@ -14,13 +14,21 @@ the config file under the service lock (change 06, design D3).
 
 Both kinds of thread emit through a private signal; the UI thread passes a snapshot on only when
 it is not older (by `Snapshot.seq`) than the last one passed on, so a poll that finished before a
-selection cannot overwrite it.
+selection cannot overwrite it. A snapshot that carries a reminder is also passed on through
+`reminderFired`, after the snapshot itself when that is newer, and also when it is dropped, so no
+reminder is lost to the check (change 08, D1).
+
+"Remind again" requests run on the same chain of short threads as `track` (change 08, D7); a timed
+one asks for one plain poll when it is due (D12).
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import threading
+from collections.abc import Callable
+from datetime import UTC, datetime
 from itertools import pairwise
 from time import monotonic
 
@@ -35,19 +43,29 @@ HANG_WARNING_S = 120.0
 # 22 s added 2026-12-13: the link often comes up after the immediate poll, so the settle time
 # can start at the 5 s poll; 5 + 15 + 2 = 22; ADR 0024)
 FOLLOW_UPS_MS = (5_000, 17_000, 22_000)
+# Windows timers can fire a few ms early; the due poll must not see `now < due`
+DUE_MARGIN_MS = 50
+
+
+def due_delay_ms(due: datetime, now: datetime) -> int:
+    """Milliseconds until the poll for a timed follow-up due at `due`: rounded up, plus a margin."""
+    return max(0, math.ceil((due - now).total_seconds() * 1000)) + DUE_MARGIN_MS
 
 
 class Poller(QObject):
     snapshot = Signal(object)
     failed = Signal()
     done = Signal()
+    reminderFired = Signal(object)  # the snapshot of the poll that fired a reminder (design D1)
     _result = Signal(object)
+    _due_set = Signal(object)
 
     def __init__(
         self,
         service: DeviceService,
         interval_ms: int = 30_000,
         follow_ups_ms: tuple[int, ...] = FOLLOW_UPS_MS,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if follow_ups_ms and (
             follow_ups_ms[0] <= 0 or any(b <= a for a, b in pairwise(follow_ups_ms))
@@ -55,13 +73,14 @@ class Poller(QObject):
             raise ValueError("follow_ups_ms must be positive and strictly ascending")
         super().__init__()
         self._service = service
+        self._now = now  # the service's clock is private; the default is the same UTC clock
         self._stopped = threading.Event()
         self._busy = False  # touched only in the UI thread
         self._pending = False  # touched only in the UI thread
         self._busy_since = 0.0
         self._warned = False
         self._thread: threading.Thread | None = None
-        self._track_threads: list[threading.Thread] = []  # touched only in the UI thread
+        self._serial_threads: list[threading.Thread] = []  # touched only in the UI thread
         self._timer = QTimer(self)
         self._timer.setInterval(interval_ms)
         self._timer.timeout.connect(self._tick)
@@ -74,6 +93,7 @@ class Poller(QObject):
         self._follow_up.timeout.connect(self._on_follow_up)
         self.done.connect(self._on_done)
         self._result.connect(self._deliver)
+        self._due_set.connect(self._on_due_set)
         self._last_seq = -1  # touched only in the UI thread
 
     def start(self) -> None:
@@ -95,7 +115,7 @@ class Poller(QObject):
         """Join the running poll and track threads; False when one is still running after
         `timeout_s` (in total)."""
         deadline = monotonic() + timeout_s
-        threads = [t for t in (self._thread, *self._track_threads) if t is not None]
+        threads = [t for t in (self._thread, *self._serial_threads) if t is not None]
         for thread in threads:
             thread.join(max(0.0, deadline - monotonic()))
         return not any(t.is_alive() for t in threads)
@@ -134,18 +154,9 @@ class Poller(QObject):
         """Track `mac` on a worker thread and emit the resulting snapshot (change 06)."""
         if self._stopped.is_set():
             return
-        self._track_threads = [t for t in self._track_threads if t.is_alive()]
-        # Each request waits for the one before it: the last selection is applied and emitted last.
-        previous = self._track_threads[-1] if self._track_threads else None
-        thread = threading.Thread(
-            target=self._track_work, args=(mac, previous), name="track", daemon=True
-        )
-        self._track_threads.append(thread)
-        thread.start()
+        self._run_serial("track", lambda: self._track_work(mac))
 
-    def _track_work(self, mac: str, previous: threading.Thread | None) -> None:
-        if previous is not None:
-            previous.join()
+    def _track_work(self, mac: str) -> None:
         try:
             snapshot = self._service.track(mac)
         except Exception:
@@ -154,16 +165,86 @@ class Poller(QObject):
         if not self._stopped.is_set():
             self._result.emit(snapshot)
 
+    @Slot(object, int)
+    def remind_again(self, reminder, level: int) -> None:
+        """Save the follow-up "Remind again at `level`%" on the worker chain (change 08, D7)."""
+        if self._stopped.is_set():
+            return
+        self._run_serial("remind-again", lambda: self._remind_again_work(reminder, level))
+
+    def _remind_again_work(self, reminder, level: int) -> None:
+        try:
+            self._service.remind_again(reminder, level)
+        except ValueError as exc:
+            log.warning("remind again at %s%% refused: %s", level, exc)
+        except Exception:
+            log.exception("remind again at %s%% failed", level)
+
+    @Slot(object, int)
+    def remind_again_after(self, reminder, minutes: int) -> None:
+        """Set the timed follow-up "Remind again after `minutes`" on the worker chain; a poll
+        is requested when it is due (change 08, D7 and D12)."""
+        if self._stopped.is_set():
+            return
+        self._run_serial("remind-after", lambda: self._remind_after_work(reminder, minutes))
+
+    def _remind_after_work(self, reminder, minutes: int) -> None:
+        try:
+            due = self._service.remind_again_after(reminder, minutes)
+        except ValueError as exc:
+            log.warning("remind again after %s min refused: %s", minutes, exc)
+            return
+        except Exception:
+            log.exception("remind again after %s min failed", minutes)
+            return
+        if due is not None and not self._stopped.is_set():
+            self._due_set.emit(due)
+
+    @Slot(object)
+    def _on_due_set(self, due: datetime) -> None:
+        """Runs in the UI thread: poll when the timed follow-up is due."""
+        if self._stopped.is_set():
+            return
+        QTimer.singleShot(due_delay_ms(due, self._now()), self._on_due)
+
+    @Slot()
+    def _on_due(self) -> None:
+        """One plain poll: no follow-up schedule, unlike a device change."""
+        if not self._stopped.is_set():
+            self._start_or_queue("timed follow-up due")
+
+    def _run_serial(self, name: str, work: Callable[[], None]) -> None:
+        """Run `work` on its own short daemon thread, after the one started before it."""
+        self._serial_threads = [t for t in self._serial_threads if t.is_alive()]
+        # Each request waits for the one before it: requests are applied in call order.
+        previous = self._serial_threads[-1] if self._serial_threads else None
+
+        def run() -> None:
+            if previous is not None:
+                previous.join()
+            work()
+
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        self._serial_threads.append(thread)
+        thread.start()
+
     @Slot(object)
     def _deliver(self, snapshot) -> None:
-        """Runs in the UI thread: pass on only snapshots newer than the last one passed on, so a
-        poll that finished before a selection cannot overwrite it (change 06, review finding)."""
+        """Runs in the UI thread. The snapshot is passed on first, only when newer than the last
+        one passed on, so a poll that finished before a selection cannot overwrite it (change 06,
+        review finding). Its reminder follows, so the toast and the dialog see the snapshot of
+        the poll that fired it. A dropped snapshot's reminder is still passed on: it must not be
+        lost to the order check (change 08, D1; review finding, 2026-12-15). Nothing after
+        `stop()`."""
+        if self._stopped.is_set():
+            return
         if snapshot.seq < self._last_seq:
             log.debug("dropping an older snapshot (%d < %d)", snapshot.seq, self._last_seq)
-            return
-        self._last_seq = snapshot.seq
-        if not self._stopped.is_set():
+        else:
+            self._last_seq = snapshot.seq
             self.snapshot.emit(snapshot)
+        if snapshot.reminder is not None and not self._stopped.is_set():
+            self.reminderFired.emit(snapshot)
 
     def _restart_follow_ups(self) -> None:
         """Start the schedule over from its first offset."""

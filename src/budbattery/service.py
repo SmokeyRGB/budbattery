@@ -19,7 +19,9 @@ from budbattery.reminders import (
     DEFAULT_RULES,
     DeviceReminders,
     Reminder,
+    TimedFollowUp,
     evaluate,
+    evaluate_timed,
     with_follow_up,
 )
 
@@ -101,6 +103,7 @@ class DeviceService:
                 self._config,
                 reminders={**self._config.reminders, initial: DeviceReminders(DEFAULT_RULES)},
             )
+        self._timed: TimedFollowUp | None = None  # in memory only (ADR 0026)
         self._memory: dict[str, _Memory] = {}
         self._last_scan: Scan | None = None
         self._error: str | None = None
@@ -177,6 +180,7 @@ class DeviceService:
                 existing = reminders.get(mac)
                 rules = existing.rules if existing is not None else DEFAULT_RULES
                 reminders = {**reminders, mac: DeviceReminders(rules)}
+                self._timed = None
             self._config = replace(
                 self._config, tracked=(mac,), last_seen={mac: record}, reminders=reminders
             )
@@ -203,11 +207,47 @@ class DeviceService:
             updated = with_follow_up(entry, reminder, level)
             self._config = replace(self._config, reminders={**self._config.reminders, mac: updated})
             self._store.save(self._config)
+            self._timed = None  # one pending follow-up per device (ADR 0026)
             log.info("follow-up set at %d%% (from the %d%% reminder)", level, reminder.threshold)
             return True
 
+    def remind_again_after(self, reminder: Reminder, minutes: int) -> datetime | None:
+        """Set the timed follow-up "Remind again after ``minutes``" and return its due time.
+
+        Returns None and changes nothing when ``reminder`` is not for the tracked device.
+        Raises ValueError when ``minutes`` is not an int from 1 to 60 (before any change).
+        A pending saved level follow-up is removed (one save). The timed one is not saved.
+        Publishes no snapshot. Call it from a worker thread like ``remind_again``: it can save
+        the config under the service lock.
+        """
+        with self._lock:
+            mac = self._tracked_mac()
+            if reminder.mac != mac or mac is None:
+                log.info("ignoring remind-again for %s: it is not the tracked device", reminder.mac)
+                return None
+            if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 60:
+                raise ValueError(f"minutes must be an int 1..60, got {minutes!r}")
+            due = self._clock() + timedelta(minutes=minutes)
+            self._timed = TimedFollowUp(
+                due, minutes, reminder.rearm_above, reminder.actions, reminder.tone
+            )
+            entry = self._config.reminders.get(mac)
+            if entry is not None and entry.follow_up is not None:
+                updated = replace(entry, follow_up=None)
+                self._config = replace(
+                    self._config, reminders={**self._config.reminders, mac: updated}
+                )
+                self._store.save(self._config)
+            log.info(
+                "follow-up set after %d min (from the %d%% reminder)", minutes, reminder.threshold
+            )
+            return due
+
     def close(self) -> None:
-        """Persist the tracked device's current record (call on quit and session end)."""
+        """Persist the tracked device's current record (call on quit and session end).
+
+        The timed follow-up is kept: it is never saved, so a real quit drops it anyway, and a
+        session end the user cancels leaves the app running with it."""
         with self._lock:
             mac = self._tracked_mac()
             if mac is None:
@@ -245,6 +285,27 @@ class DeviceService:
         connected = tracked is not None and tracked.connected
         old = self._config.reminders.get(mac) or DeviceReminders(DEFAULT_RULES)
         new, reminder = evaluate(old, mac, level, connected)
+        timed_before = self._timed
+        timed_reminder: Reminder | None = None
+        if timed_before is not None:  # the clock is read only for a pending follow-up
+            self._timed, timed_reminder = evaluate_timed(
+                timed_before,
+                new.rules,
+                mac,
+                level,
+                connected,
+                self._clock(),
+                fired=reminder is not None,
+            )
+        if timed_reminder is not None:
+            reminder = timed_reminder
+            log.info(
+                "timed follow-up after %d min fired at level %d%%",
+                timed_before.minutes if timed_before is not None else 0,
+                timed_reminder.level,
+            )
+        elif timed_before is not None and self._timed is None:
+            log.info("timed follow-up after %d min dropped without firing", timed_before.minutes)
         if reminder is not None:
             log.info(
                 "reminder fired: threshold %d%% at level %d%%%s",

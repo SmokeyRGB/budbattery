@@ -17,6 +17,7 @@ from budbattery.backend.base import Reading, Scan
 from budbattery.backend.fake import FakeBackend
 from budbattery.config import Config, ConfigStore
 from budbattery.instance import SingleInstance
+from budbattery.reminders import Action, DeviceReminders, Rule
 from budbattery.service import DeviceService
 
 MAC = "02:00:00:00:00:01"
@@ -49,6 +50,7 @@ class Spies:
         self.hides = 0
         self.trays = []
         self.popups = []
+        self.dialogs = []
         self.opens = 0
         real_popup = app_module.PopupController
 
@@ -62,6 +64,14 @@ class Spies:
                 super().open()
 
         monkeypatch.setattr(app_module, "PopupController", SpyPopup)
+        real_dialog = app_module.ReminderDialogController
+
+        class SpyDialog(real_dialog):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                spies.dialogs.append(self)
+
+        monkeypatch.setattr(app_module, "ReminderDialogController", SpyDialog)
         real_tray = app_module.TrayController
 
         class SpyTray(real_tray):
@@ -523,3 +533,42 @@ def test_selecting_a_device_in_the_popup_tracks_it_and_saves_it(env, monkeypatch
     assert sent
     assert ConfigStore(env["store"].path).load().tracked == (mac2,)
     assert spies.trays[0]._look.tooltip == "Example Headset — 52%"
+
+
+def test_a_reminder_plays_the_tone_once(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    played = []
+    monkeypatch.setattr(app_module.TonePlayer, "play", lambda self, tone_id: played.append(tone_id))
+    code = run_app(
+        env,
+        FakeBackend([a_scan(14)]),
+        spies,
+        poll_interval_ms=50,
+        quit_when=lambda: bool(played),
+    )
+    assert code == 0
+    assert played == [None]  # the default rule names no tone: the default tone
+    assert spies.dialogs and spies.dialogs[0].window is None  # no dialog action, no window
+
+
+def test_quitting_with_the_dialog_shown_exits_cleanly(env, monkeypatch):
+    rules = DeviceReminders((Rule(15, frozenset({Action.TONE, Action.DIALOG})),))
+    env["store"].save(Config(tracked=(MAC,), reminders={MAC: rules}))
+    spies = Spies(monkeypatch)
+    monkeypatch.setattr(app_module.TonePlayer, "play", lambda self, tone_id: None)
+    shown = []
+
+    def quit_when():
+        window = spies.dialogs[0].window if spies.dialogs else None
+        if window is not None and window.isVisible():
+            shown.append(True)
+        return bool(shown)
+
+    code = run_app(env, FakeBackend([a_scan(14)]), spies, poll_interval_ms=50, quit_when=quit_when)
+    assert code == 0
+    assert shown
+    assert spies.dialogs[0].window is None  # closed at shutdown
+    log_text = env["log"].read_text(encoding="utf-8")
+    assert "ERROR" not in log_text
+    assert "Traceback" not in log_text
+    assert "stopped" in log_text

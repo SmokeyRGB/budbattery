@@ -12,13 +12,13 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0004](0004-connected-check.md) | A separate connected check is mandatory | Accepted; method partially superseded by 0017 |
 | [0005](0005-single-tracked-device.md) | MVP tracks exactly one device | Accepted |
 | [0006](0006-reminder-rules.md) | Reminder rules: level + set of actions, fire once per downward crossing | Accepted; amended by 0025 |
-| [0007](0007-remind-again-and-modal-dialog.md) | "Remind again at N%" and a non-focus-stealing modal dialog | Accepted; amended by 0025 |
+| [0007](0007-remind-again-and-modal-dialog.md) | "Remind again at N%" and a non-focus-stealing modal dialog | Accepted; amended by 0025 and 0026 |
 | [0008](0008-no-charging-state.md) | Charging state is not tracked | Accepted |
 | [0009](0009-windows-10-compat-function-first.md) | Windows 10 + 11, function first, design second | Accepted |
 | [0010](0010-qml-ui-toolkit.md) | QML for windows, Widgets for the tray | Accepted |
 | [0011](0011-runtime-painted-tray-icon.md) | Tray icon is a runtime-painted number, DPI and taskbar-theme aware | Accepted; details in 0020 |
 | [0012](0012-design-folder-source-of-truth.md) | `./design` is the visual source of truth, adapted to decisions | Accepted |
-| [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; five shipped tones | Accepted |
+| [0013](0013-asset-licensing-and-tones.md) | Assets must allow private and commercial use; shipped tones (seven since 0026) | Accepted; amended by 0026 |
 | [0014](0014-time-left-non-mvp.md) | Time-left estimate is non-MVP and per-device | Accepted |
 | [0015](0015-change-order-and-pyproject-ownership.md) | 01 creates pyproject.toml; 00's Qt spike waits for it; popup-card before device-selection | Accepted |
 | [0016](0016-tracked-set-and-device-list-states.md) | Empty tracked set means nothing tracked; states S1–S8; device-list subgroups | Accepted; amended by 0019; row style and S6/S7 headlines superseded by 0023 |
@@ -30,4 +30,5 @@ Statuses: **Accepted** (confirmed by the owner), **Proposed** (agreed direction,
 | [0022](0022-event-triggered-polls.md) | Event-triggered polls on connect and disconnect (MVP, change 04b); partially supersedes 0002 | Accepted (2026-12-10, change 04b spike); partially superseded by 0024 |
 | [0023](0023-no-bar-for-disconnected-devices.md) | Devices that are not connected: no bar, no percent, name and status line separate; supersedes parts of 0016 | Accepted (2026-12-10, change 05) |
 | [0024](0024-battery-freshness-after-connect.md) | Battery value freshness after a connect: confirmed values only (15 s settle), most recent change wins, follow-ups at 5, 17 and 22 s (change 06b; 22 s added 2026-12-13); partially supersedes 0018 and 0022 | Accepted (2026-12-11, change 06b gate) |
-| [0025](0025-reminder-engine.md) | Reminder engine in the device service: latch with saved fired flags, lowest wins, rules per device, follow-up lifetime, default N; amends 0006 and 0007 | Accepted (2026-12-14, owner answers in change 07 planning) |
+| [0025](0025-reminder-engine.md) | Reminder engine in the device service: latch with saved fired flags, lowest wins, rules per device, follow-up lifetime, default N; amends 0006 and 0007 | Accepted (2026-12-14, owner answers in change 07 planning); partly superseded by 0026 (time-based follow-up) |
+| [0026](0026-reminder-handlers.md) | Reminder handlers: separate reminder signal, QtMultimedia tones, dialog not activated until clicked, timed follow-up ("Remind again" in minutes or levels); amends 0007 and 0013, partly supersedes 0025 | Accepted (2026-12-14, owner answers in change 08 planning) |

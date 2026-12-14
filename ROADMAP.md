@@ -14,6 +14,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - `06-device-selection`: implemented and archived (`openspec/changes/archive/2026-12-11-06-device-selection/`); PR #11, archived in the same PR before merge. Planned on 2026-12-10; assumption to confirm: no way to untrack from the UI. Code, tests and the owner's checks done (2026-12-10, `openspec/changes/archive/2026-12-11-06-device-selection/validation.md`). Code review (high): two runs, 1 important and 8 nits fixed (tasks group 8), recheck verified by the owner. Main spec: `openspec/specs/tray-popup/` ("Device rows" removed; "Device row content", "Select a device to track", "Selection takes effect at once" and "Selection cannot target a removed device" added; "Keyboard use" modified).
 - `06b-battery-freshness`: implemented and archived (`openspec/changes/archive/2026-12-14-06b-battery-freshness/`); PR #12, archived in the same PR before merge. Planned 2026-12-11. The owner merged 06c (`battery-refresh-after-connect`) into 06b on 2026-12-11: both need the same evidence (when each node's value is fresh after a connect). Owner decisions: no number until a value is confirmed (S2 meanwhile), nodes chosen by freshness only, no transport preference. Spike and gate done on 2026-12-11 (ADR 0024 Accepted: settle time 15 s, follow-ups at 5 s and 17 s, no WinRT; `validation.md` in the change). Code done 2026-12-13. The owner's checks (7.1–7.3) passed on 2026-12-13 without log times: no stale value on any reconnect. Code review (high), two rounds on 2026-12-13: 7 and 5 findings fixed with the owner's approval, including a third follow-up at 22 s (the link often comes up after the immediate poll) and re-confirmation after a scan gap over 90 s (sleep). Main specs: `openspec/specs/battery-backend/` ("Live battery value while connected" and "Candidate logging" modified; four requirements added), `openspec/specs/app-runtime/` ("Poll on a device change" and "Bursts of changes collapse" modified; "Follow-ups after start" added) and `openspec/specs/bluetooth-device-probe/` ("Report battery level per device" modified).
 - `07-reminder-rules-engine`: implemented and archived (`openspec/changes/archive/2026-12-14-07-reminder-rules-engine/`); PR #13, archived in the same PR before merge. Planned, built and reviewed on 2026-12-14. Code review (high): 6 findings, 4 fixed with the owner's approval; delivery, worker-thread routing of `remind_again` and the picker bound moved to 08. The owner's check 7.2 passed (a 99% rule fired and its fired flag was saved). Main specs: `openspec/specs/reminder-rules/` (new), `openspec/specs/device-service/` ("Poll step and snapshot" modified) and `openspec/specs/app-config/` ("Defaults when no file exists" modified; "Reminder entries storage" and "Invalid reminder data" added). Owner answers (2026-12-14): a rule fires once from the first live level at or below its threshold (fired flag saved), only the lowest crossed rule fires, rules are stored per device and kept after a switch, a "Remind again" follow-up is dropped on charge or disconnect. ADR 0025.
+- `08-reminder-handlers`: implemented on `feat/08-reminder-handlers` (2026-12-15), PR open, waiting for the owner's merge. Tone, dialog and toast handlers; seven CC0 tones (chime default); the reminder dialog from the owner's mock with "Remind again" in minutes or levels (levels: the live level minus 10, 20 and 30, above the next lower rule) and the timed follow-up (ADR 0026). Owner checks 11.1–11.5 passed (`validation.md`; the theme switch while the dialog is open was not checked). Code review (high): 6 findings fixed.
 - All decisions below were confirmed by the owner on 2026-12-08. The task breakdown itself is not yet approved.
 
 ## Hazards
@@ -38,6 +39,9 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - Windows 11 tray icon rendering and transparent windows are unverified (no machine).
 - Device-change notification behaviour is unverified on Windows 11 (change 04b measured Windows 10 with one classic-Bluetooth headset; BLE-only devices may not raise `HCI_EVENT` and then update on the 30 s tick).
 - Radio re-open after removal is unverified on real hardware (change 04b task 7.7 skipped: disabling the Intel adapter in Device Manager asked for a restart, and the app got no notification; a run without the app would show whether the app plays any part).
+- `PySide6-Addons` (QtMultimedia, change 08) ships FFmpeg libraries whose licence the installed files do not state; change 11 must check it and handle it with the LGPL Qt libraries (`openspec/changes/08-reminder-handlers/spike.md`).
+- The reminder toast can be suppressed by Windows Focus Assist; the tone and the dialog exist for that case (change 08).
+- The reminder dialog may not show over an exclusive-fullscreen game (change 08); the tone still plays.
 - Device-change notifications after sleep and resume are unverified (change 04b task 7.6 skipped); the 30 s timer still updates if they stop.
 
 ## Decisions so far
@@ -46,15 +50,15 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - Rule = level + set of actions (tone, modal dialog, toast), at least one. Fires once per drop while connected (made precise by ADR 0025 below: a latch that also fires on the first live level at or below the threshold); re-arms when level rises above it. No rules on rising levels.
 - Default rule on first run: tone at 15%.
 - Reminder engine semantics (owner, 2026-12-14, ADR 0025): a rule fires once from the first live level at or below its threshold (fired flag saved, so a restart does not repeat it); only the lowest crossed rule fires; rules are stored per device and kept after switching; a "Remind again" follow-up is dropped on charge or disconnect.
-- Tones: five shipped (licence per assets rule) or a user-uploaded file copied into app data.
-- Dialog buttons: "Remind again at N%" (one-time lower threshold, not a timer) and "Got it". No "Snooze 30 min", no "Mute today". Dialog is modal but shown without taking keyboard focus.
+- Tones: seven shipped CC0 tones (licence per assets rule) or a user-uploaded file copied into app data.
+- Dialog buttons: "Remind again" and "Got it". "Remind again" offers minutes (default; 1, 2, 5, 10, 15 min) or levels (levels are the live level minus 10, 20 and 30, above the next lower rule and at least 1%; the switch always shows while minutes are offered; levels are disabled when none is left), one-time (ADR 0025, ADR 0026, owner, 2026-12-14). No "Snooze 30 min", no "Mute today". Dialog is modal but shown without taking keyboard focus.
 - Charging state is not tracked (earbuds disconnect in the case). No "fully charged" or "charging ended" rules/events. Revisit only if the spike finds a reliable flag.
 - Time-left estimate is non-MVP, planned from per-device discharge data. MVP card and dialog render without it.
 - Windows 10 and 11 compatible; function first, design second.
 - UI toolkit: QML for popup, windows and dialog; Widgets only for the tray. Validated by a spike in 00.
 - `./design` is the visual source of truth, adapted to these decisions (see design/README.md).
 - Percent format `84%` everywhere.
-- All assets must allow private and commercial use (CC0, OFL, Apache 2.0, MIT; CC-BY with attribution). Five shipped tones.
+- All assets must allow private and commercial use (CC0, OFL, Apache 2.0, MIT; CC-BY with attribution). Seven shipped tones (CC0).
 - Changes 01 and 02 stay separate.
 - 01 creates `pyproject.toml`; 00 starts with design and licence work, its Qt spike and `tokens.py` wait for it (ADR 0015).
 - Popup-card (05) comes before device-selection (06) (ADR 0015).
@@ -65,7 +69,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 - UI strings go through Qt `qsTr`/`tr` with `.ts` files; English only for now, translations can be added later (ADR 0016).
 - Device list has "Connected" / "Not connected" subgroups; disconnected rows are muted, with no battery bar, and read "Last seen 2 d: 60%" (ADR 0016; no bar per ADR 0023, owner, 2026-12-10, change 05).
 - "Not connected" is collapsed when at least one device is connected, expanded when none is (ADR 0016).
-- Change 00 is split into 00 (MVP: tokens, theme, fonts, icons, tray painter, spike, MVP screens) and 00b (reminder screens); 08 and 09 depend on 00b (owner, 2026-12-09).
+- Change 00 is split into 00 (MVP: tokens, theme, fonts, icons, tray painter, spike, MVP screens) and 00b (reminder screens); 09 depends on 00b, and 08 no longer does because the dialog design moved into 08 (owner, 2026-12-09 and 2026-12-14).
 - Two font families: Plus Jakarta Sans and Instrument Sans. Source Code Pro is dropped; fall back to three families only if `tnum` fails in Qt (owner, 2026-12-09).
 - The tray icon painter is shipped code from 00 (`ui/tray_icon.py`); 04 only wires it (owner, 2026-12-09).
 
@@ -74,7 +78,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | # | Change | Scope | Done when |
 |---|---|---|---|
 | 00 | `design-system-adoption` | MVP part only (owner split, 2026-12-09). PySide6 dependency; `tokens.py` + QML theme singleton; bundle two font families (Plus Jakarta Sans, Instrument Sans) and SVG icons with licences in `assets/LICENSES.md`; shipped tray icon painter (`ui/tray_icon.py`) with real renders at 100/125/150/200% scaling and light/dark taskbar; Qt spike on Windows 10 (frameless transparent popup, self-drawn corners and shadow, hero card, toggle, `tnum` support); design the MVP screens (states S1–S8, device-list subgroups (collapsible), disconnected row style (hollow dashed bar), tray menu, focus styling). Update `design/` accordingly. | The owner approves the spike result, tray icon renders and the MVP screens. |
-| 00b | `reminder-ui-design` | Design the reminder-only screens: rule editor and rule-row level editing, segmented control states, tone upload states (including a bad upload), the "Remind again at N%" picker. Depends on 00. | The owner approves the screens. |
+| 00b | `reminder-ui-design` | Design the reminder-only screens: rule editor and rule-row level editing, segmented control states, tone upload states (including a bad upload). The "Remind again" picker moved to 08 (owner, 2026-12-14). Depends on 00. | The owner approves the screens. |
 | 01 | `backend-spike` | Creates `pyproject.toml` (uv, ruff, pytest; 00 depends on it) and `backend/cfgmgr.py`: list Bluetooth device nodes, read battery and connected candidate properties, print grouped by MAC. Dump all node properties once to confirm no charging flag. CLI only, no Qt. | The owner runs it; output matches the owner's PowerShell; we know whether the connected property works and separates the connected device from stale previously connected ones, and that no charging flag exists. |
 | 02 | `backend-model` | `Reading`, `Backend` protocol, `fake.py`, MAC grouping, connected check (cfgmgr property `{83DA…} 15`, ADR 0017; `winrt_status.py` only if the cross-check proves useful) and the battery-node rule (log all candidates). Unit tests with fake data. | Real and fake backends return the same `Reading`; tests pass without hardware. |
 
@@ -95,8 +99,8 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 | # | Change | Scope | Depends on |
 |---|---|---|---|
 | 07 | `reminder-rules-engine` | `reminders.py`, pure: rule = level + actions; downward crossing while connected, re-arm on rise, never on stale/disconnected values; one-time follow-up threshold for "Remind again at N%"; default 15% tone rule. Heavily unit-tested. | 03, 06b |
-| 08 | `reminder-handlers` | UI-layer handlers: tone (five shipped tones, user upload copied to app data), modal dialog with "Remind again at N%" / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. From change 07's code review (owner, 2026-12-14): deliver `Snapshot.reminder` so `Poller._deliver` dropping an older snapshot cannot lose it; call `DeviceService.remind_again` on a worker thread like `track`; the picker keeps N below the current live level, updated while the dialog is open. | 07, 04, 00, 00b |
-| 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. | 08, 06, 00b |
+| 08 | `reminder-handlers` | UI-layer handlers: tone (seven shipped CC0 tones; custom files are played, the upload copy moved to 09), modal dialog with "Remind again" (minutes or levels) / "Got it" shown without taking focus, toast. Extensible registry. Source and license the tones. From change 07's code review (owner, 2026-12-14): deliver `Snapshot.reminder` so `Poller._deliver` dropping an older snapshot cannot lose it; call `DeviceService.remind_again` on a worker thread like `track`; the picker keeps N below the current live level, updated while the dialog is open. Added by the owner on 2026-12-14: the dialog's "Remind again" offers minutes or levels (timed follow-up, ADR 0026); the dialog design (the owner's mock) is part of 08. | 07, 04, 00 |
+| 09 | `reminder-settings-ui` | Settings section: add, edit (level, actions, tone with preview and upload) and remove rules, per tracked device. Also the copy of an uploaded tone into app data and the upload validation (moved from 08, owner, 2026-12-14). | 08, 06, 00b |
 | 10 | `settings-and-autostart` | Poll interval (adjustable in Settings; confirmed by the owner in the PR #7 review, 2026-12-10; today a constant, `POLL_INTERVAL_MS` in `app.py`), appearance (system/light/dark), start with Windows (`HKCU\...\Run`). | 04 |
 | 11 | `packaging` | PyInstaller or Nuitka exe (`--noconsole`) including fonts, icons, tones; verified on the owner's Windows 10 machine. | 10 |
 
@@ -122,15 +126,15 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 
 ## Resolved on 2026-12-08
 
-- "Remind again at N%": default N approved as roughly half the current level, never below 1%, hidden if a lower rule already exists. Exact picker UI is part of change 00 / 08.
+- "Remind again at N%": levels are the live level minus 10, 20 and 30, above the next lower rule and at least 1%; the switch always shows while minutes are offered; levels are disabled when none is left (owner, 2026-12-14; replaces the default N of half the level). The picker UI is designed in change 08.
 - Licences: OFL and Apache 2.0 are fine for fonts and icons; goal is private and commercial use. Same rule for tones. See CLAUDE.md hard constraints.
-- Tones: five ship with the app: 1–2 chimes, one nature (bird), one deep xylophone/marimba-like, one alarm. Sourcing and licence recording happen in change 08.
+- Tones: seven CC0 tones ship with the app: chime, synth, marimba, bird, ethereal, hum and chord; no alarm (change 08, ADR 0026).
 - The two headset entries are one physical device that was renamed (confirmed in change 01, 2026-12-09): one MAC, several nodes. The device list is all known devices, most disconnected; the connected check is essential.
 - Tray icon: the number is painted at runtime, no per-percent assets (see CLAUDE.md).
 
 ## Open questions
 
 1. ~~How does the tray icon render `100` and keep a status cue at 16 px (colour only, or colour plus a minimal bar)? Decided by real renders in change 00.~~ Answered in change 00 (ADR 0020): one bordered tile for every state, Segoe UI digits, `100` condensed, level bar at every size.
-2. Which tone is the default for the 15% rule? Suggestion: the first chime. Rules store "default tone" (`null`); change 08 picks it (change 07).
+2. ~~Which tone is the default for the 15% rule?~~ Answered in change 08 (2026-12-14): the chime. Rules store "default tone" (`null`), which resolves to it.
 3. ~~Does the connected property work?~~ Answered by change 01 on Windows 10: yes (ADR 0017). The battery-node rule was validated in change 02 on two headsets (ADR 0018). Still open: Windows 11, BLE-connected devices.
 4. ~~Which exact fonts/icons ship (three font families or fewer)?~~ Answered in change 00: two families (Plus Jakarta Sans SemiBold/Bold, Instrument Sans Regular/Medium, OFL) and 15 Material Symbols icons (Apache 2.0), all in `assets/LICENSES.md`. `tnum` works, so no third family is needed.
