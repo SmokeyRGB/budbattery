@@ -799,3 +799,133 @@ def test_no_timer_is_armed_when_the_service_returns_no_due_time(make):
     assert pump(lambda: svc.again_entered.is_set())
     pump(lambda: False, timeout=0.2)
     assert svc.calls == 0
+
+
+# --- change 09: rule edits (design D2) ---
+
+
+class EditService(RemindService):
+    def __init__(self):
+        super().__init__()
+        self.edit_entered = threading.Event()
+        self.edit_release = threading.Event()
+        self.edit_block = False
+        self.edit_error = None
+        self.edit_result = "edited"
+        self.edit_threads = []
+
+    def edit_rules(self, mac, edit):
+        self.edit_threads.append(threading.get_ident())
+        self.edit_entered.set()
+        if self.edit_block and not self.edit_release.wait(10):
+            raise AssertionError("edit_rules was never released")
+        self.log.append(("edit", mac, edit))
+        if self.edit_error is not None:
+            raise self.edit_error
+        if self.edit_result is None:
+            return None
+        self.seq += 1
+        return Snap(f"{self.edit_result}-{self.seq}", self.seq)
+
+
+def test_track_then_edit_rules_run_in_call_order(make):
+    svc = EditService()
+    svc.track_block = True
+    p, r = make(svc)
+    p.track("A")
+    p.edit_rules("A", "edit-1")
+    assert svc.track_entered.wait(2)
+    pump(lambda: False, timeout=0.15)
+    assert not svc.edit_entered.is_set()  # waits for the track before it
+    svc.track_release.set()
+    assert pump(lambda: len(svc.log) == 2)
+    assert svc.log == [("track", "A"), ("edit", "A", "edit-1")]
+    assert pump(lambda: r.snapshots == ["tracked-A", "edited-2"])
+
+
+def test_the_edit_snapshot_is_delivered_in_the_ui_thread(make):
+    svc = EditService()
+    p, r = make(svc)
+    p.edit_rules("A", "edit-1")
+    assert pump(lambda: r.snapshots == ["edited-1"])
+    assert svc.edit_threads[0] != threading.get_ident()
+    assert r.threads == [threading.get_ident()]
+
+
+def test_an_edit_that_returns_no_snapshot_emits_nothing(make):
+    svc = EditService()
+    svc.edit_result = None
+    p, r = make(svc)
+    p.edit_rules("A", "edit-1")
+    assert pump(lambda: len(svc.log) == 1)
+    pump(lambda: False, timeout=0.1)
+    assert r.snapshots == []
+
+
+@pytest.mark.parametrize("error", [ValueError("duplicate level"), RuntimeError("disk full")])
+def test_edit_rules_error_is_logged_and_emits_nothing(make, caplog, error):
+    svc = EditService()
+    svc.edit_error = error
+    p, r = make(svc)
+    p.edit_rules("A", "edit-1")
+    expected = logging.WARNING if isinstance(error, ValueError) else logging.ERROR
+    assert pump(lambda: any(x.levelno == expected for x in caplog.records))
+    assert r.snapshots == [] and r.failures == 0
+    p.poll_now()  # the poller keeps working
+    assert pump(lambda: len(r.snapshots) == 1)
+
+
+def test_edit_rules_after_stop_does_nothing(make):
+    svc = EditService()
+    p, r = make(svc)
+    p.stop()
+    p.edit_rules("A", "edit-1")
+    pump(lambda: False, timeout=0.2)
+    assert svc.log == [] and r.snapshots == []
+
+
+def test_edit_rules_slot_returns_at_once_while_the_save_blocks(make):
+    svc = EditService()
+    svc.edit_block = True
+    p, r = make(svc)
+    started = time.monotonic()
+    p.edit_rules("A", "edit-1")
+    assert time.monotonic() - started < 1.0
+    assert svc.edit_entered.wait(2)
+    assert r.snapshots == []
+    svc.edit_release.set()
+    assert pump(lambda: r.snapshots == ["edited-1"])
+
+
+def test_a_refused_edit_emits_edit_refused_in_the_ui_thread(make):
+    svc = EditService()
+    svc.edit_error = ValueError("duplicate level")
+    p, r = make(svc)
+    refused = []
+    p.editRefused.connect(lambda: refused.append(threading.get_ident()))
+    p.edit_rules("A", "edit-1")
+    assert pump(lambda: refused)
+    assert refused == [threading.get_ident()] and r.snapshots == []
+
+
+@pytest.mark.parametrize("fail", ["other", "none", "stopped"])
+def test_edit_refused_is_emitted_for_a_value_error_only(make, fail):
+    svc = EditService()
+    p, r = make(svc)
+    refused = []
+    p.editRefused.connect(lambda: refused.append(1))
+    if fail == "other":
+        svc.edit_error = RuntimeError("disk full")
+    elif fail == "none":
+        svc.edit_result = None  # the device is no longer tracked: nothing to report
+    else:
+        svc.edit_block = True
+        svc.edit_error = ValueError("late")
+    p.edit_rules("A", "edit-1")
+    if fail == "stopped":
+        assert svc.edit_entered.wait(2)
+        p.stop()
+        svc.edit_release.set()
+    assert pump(lambda: len(svc.log) == 1)
+    pump(lambda: False, timeout=0.15)
+    assert refused == []

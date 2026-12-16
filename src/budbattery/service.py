@@ -19,9 +19,13 @@ from budbattery.reminders import (
     DEFAULT_RULES,
     DeviceReminders,
     Reminder,
+    Rule,
+    RuleEdit,
     TimedFollowUp,
+    apply_edit,
     evaluate,
     evaluate_timed,
+    replace_rules,
     with_follow_up,
 )
 
@@ -65,6 +69,8 @@ class Snapshot:
     error_since: datetime | None
     seq: int = 0  # set by DeviceService._publish; higher = newer (change 06)
     reminder: Reminder | None = None  # fired in this poll only (change 07, ADR 0025)
+    # The tracked device's rules (change 09); () when nothing is tracked.
+    rules: tuple[Rule, ...] = ()
 
 
 @dataclass
@@ -190,7 +196,8 @@ class DeviceService:
     def remind_again(self, reminder: Reminder, level: int) -> bool:
         """Set the one-time follow-up "Remind again at ``level``%" for ``reminder`` and save it.
 
-        Returns False and changes nothing when ``reminder`` is not for the tracked device.
+        Returns False and changes nothing when ``reminder`` is not for the tracked device or its
+        rule no longer exists (refused before the level is checked).
         Raises ValueError when ``level`` is not an int from 1 to the reminder's level minus 1.
         Publishes no snapshot: nothing visible changes until the next poll.
         Saves the config under the service lock, so call it from a worker thread, not the UI
@@ -204,6 +211,8 @@ class DeviceService:
             entry = self._config.reminders.get(mac)
             if entry is None:
                 entry = DeviceReminders(DEFAULT_RULES)
+            if not self._has_rule(entry, reminder):
+                return False
             updated = with_follow_up(entry, reminder, level)
             self._config = replace(self._config, reminders={**self._config.reminders, mac: updated})
             self._store.save(self._config)
@@ -211,10 +220,20 @@ class DeviceService:
             log.info("follow-up set at %d%% (from the %d%% reminder)", level, reminder.threshold)
             return True
 
+    @staticmethod
+    def _has_rule(entry: DeviceReminders | None, reminder: Reminder) -> bool:
+        """False (and a log line) when the rule the reminder came from was deleted or moved."""
+        rules = entry.rules if entry is not None else DEFAULT_RULES
+        if any(r.level == reminder.rearm_above for r in rules):
+            return True
+        log.info("ignoring remind-again: the %d%% rule no longer exists", reminder.rearm_above)
+        return False
+
     def remind_again_after(self, reminder: Reminder, minutes: int) -> datetime | None:
         """Set the timed follow-up "Remind again after ``minutes``" and return its due time.
 
-        Returns None and changes nothing when ``reminder`` is not for the tracked device.
+        Returns None and changes nothing when ``reminder`` is not for the tracked device or its
+        rule no longer exists (refused before ``minutes`` is checked).
         Raises ValueError when ``minutes`` is not an int from 1 to 60 (before any change).
         A pending saved level follow-up is removed (one save). The timed one is not saved.
         Publishes no snapshot. Call it from a worker thread like ``remind_again``: it can save
@@ -224,6 +243,8 @@ class DeviceService:
             mac = self._tracked_mac()
             if reminder.mac != mac or mac is None:
                 log.info("ignoring remind-again for %s: it is not the tracked device", reminder.mac)
+                return None
+            if not self._has_rule(self._config.reminders.get(mac), reminder):
                 return None
             if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 60:
                 raise ValueError(f"minutes must be an int 1..60, got {minutes!r}")
@@ -242,6 +263,36 @@ class DeviceService:
                 "follow-up set after %d min (from the %d%% reminder)", minutes, reminder.threshold
             )
             return due
+
+    def edit_rules(self, mac: str, edit: RuleEdit) -> Snapshot | None:
+        """Apply one rule edit to the tracked device's rules, save at once, return the snapshot.
+
+        Returns None and changes nothing when ``mac`` is not the tracked device (change 09,
+        design D2). Raises ValueError, before any change, when the edit conflicts with the rules.
+        Saves the config under the service lock, so call it from a worker thread.
+        """
+        with self._lock:
+            tracked = self._tracked_mac()
+            if tracked is None or mac != tracked:
+                log.info("ignoring a rule edit for %s: it is not the tracked device", mac)
+                return None
+            entry = self._config.reminders.get(mac) or DeviceReminders(DEFAULT_RULES)
+            new_rules = apply_edit(entry.rules, edit)
+            updated = replace_rules(entry, new_rules)
+            if entry.follow_up is not None and updated.follow_up is None:
+                log.info("follow-up at %d%% dropped: its rule was removed", entry.follow_up.level)
+            if self._timed is not None and not any(
+                r.level == self._timed.rearm_above for r in new_rules
+            ):
+                log.info(
+                    "timed follow-up after %d min dropped: its rule was removed",
+                    self._timed.minutes,
+                )
+                self._timed = None
+            self._config = replace(self._config, reminders={**self._config.reminders, mac: updated})
+            self._store.save(self._config)
+            log.info("rules edited: %s", sorted(r.level for r in new_rules))
+            return self._publish()
 
     def close(self) -> None:
         """Persist the tracked device's current record (call on quit and session end).
@@ -475,6 +526,12 @@ class DeviceService:
         tracked = self._tracked_mac()
         tracked_macs = frozenset({tracked}) if tracked is not None else frozenset()
         scan = self._last_scan
+        if tracked is None:
+            rules: tuple[Rule, ...] = ()
+        elif tracked in self._config.reminders:
+            rules = self._config.reminders[tracked].rules
+        else:
+            rules = DEFAULT_RULES
         if scan is None:
             return Snapshot(
                 state=None,
@@ -485,6 +542,7 @@ class DeviceService:
                 updated_at=None,
                 error=self._error,
                 error_since=self._error_since,
+                rules=rules,
             )
         devices = tuple(self._entry(r, scan, tracked) for r in scan.readings)
         entry = next((d for d in devices if d.mac == tracked), None)
@@ -517,6 +575,7 @@ class DeviceService:
             updated_at=scan.timestamp,
             error=self._error,
             error_since=self._error_since,
+            rules=rules,
         )
 
     def _publish(self, reminder: Reminder | None = None) -> Snapshot:

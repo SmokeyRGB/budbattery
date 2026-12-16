@@ -30,6 +30,7 @@ from budbattery.service import DeviceService
 from budbattery.ui.popup import PopupController, register_popup
 from budbattery.ui.reminder_actions import ReminderActions, toast_text
 from budbattery.ui.reminder_dialog import ReminderDialogController
+from budbattery.ui.reminders_window import RemindersWindowController
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
 from budbattery.ui.theme import Theme, assets_dir, register_fonts, register_theme
 from budbattery.ui.tones import TonePlayer
@@ -130,6 +131,12 @@ def run(
     poller.snapshot.connect(dialog.on_snapshot)
     dialog.remindAgainRequested.connect(poller.remind_again)
     dialog.remindAfterRequested.connect(poller.remind_again_after)
+    # The Reminders window (change 09, design D8): opened from the bell on the tracked card.
+    reminders = RemindersWindowController(engine, player, store.path.parent / "tones")
+    poller.snapshot.connect(reminders.on_snapshot)
+    reminders.editRequested.connect(poller.edit_rules)
+    poller.editRefused.connect(reminders.on_edit_refused)
+    popup.remindersRequested.connect(reminders.open)
 
     def log_qml_warnings(warnings: list) -> None:
         for warning in warnings:
@@ -151,6 +158,7 @@ def run(
             return
         done = True
         dialog.close()  # no answer: the same as "Got it"
+        reminders.close()  # before the player stops: no preview outlives the window
         player.stop()
         popup.close()
         poller.stop()

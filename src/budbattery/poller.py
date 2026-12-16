@@ -57,6 +57,7 @@ class Poller(QObject):
     failed = Signal()
     done = Signal()
     reminderFired = Signal(object)  # the snapshot of the poll that fired a reminder (design D1)
+    editRefused = Signal()  # a rule edit conflicted with the saved rules (change 09, review)
     _result = Signal(object)
     _due_set = Signal(object)
 
@@ -199,6 +200,27 @@ class Poller(QObject):
             return
         if due is not None and not self._stopped.is_set():
             self._due_set.emit(due)
+
+    @Slot(str, object)
+    def edit_rules(self, mac: str, edit) -> None:
+        """Apply one rule edit on the worker chain and deliver its snapshot (change 09, D2)."""
+        if self._stopped.is_set():
+            return
+        self._run_serial("edit-rules", lambda: self._edit_rules_work(mac, edit))
+
+    def _edit_rules_work(self, mac: str, edit) -> None:
+        try:
+            snapshot = self._service.edit_rules(mac, edit)
+        except ValueError as exc:
+            log.warning("rule edit refused: %s", exc)
+            if not self._stopped.is_set():
+                self.editRefused.emit()
+            return
+        except Exception:
+            log.exception("rule edit failed")
+            return
+        if snapshot is not None and not self._stopped.is_set():
+            self._result.emit(snapshot)
 
     @Slot(object)
     def _on_due_set(self, due: datetime) -> None:

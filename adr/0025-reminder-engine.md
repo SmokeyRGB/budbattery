@@ -4,6 +4,8 @@ Status: Accepted (2026-12-14, owner answers in change 07 planning)
 
 Partly superseded by [0026](0026-reminder-handlers.md) (time-based follow-up and "Default N"): "Remind again" also offers minutes; a timed follow-up is not saved and is dropped on disconnect, charge, a later reminder, tracking another device and quit.
 
+Amended by [0027](0027-reminder-settings.md) (rule edits: fired flags and follow-ups after an edit).
+
 Amends [0006](0006-reminder-rules.md) and [0007](0007-remind-again-and-modal-dialog.md). Replaces nothing in them, except the points named under Decision.
 
 ## Context
