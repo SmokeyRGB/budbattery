@@ -72,7 +72,8 @@ src/budbattery/
   storage.py         # SQLite history (non-MVP)
   ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py
      reminder_actions.py tones.py reminder_dialog.py (change 08)
-     + qml/ (popup, detail, settings, ReminderDialog.qml, components)
+     reminders_window.py custom_tones.py (change 09)
+     + qml/ (popup, detail, settings, ReminderDialog.qml, RemindersWindow.qml, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 spikes/                # not shipped (e.g. device_events/)
@@ -112,7 +113,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 ## Reminders
 
 - A **rule** = battery level threshold + a set of **actions**: signal tone, popup (modal dialog), toast (Windows notification). Each action is optional within a rule, at least one required. One handler per action kind in the UI layer; the set must be extensible. Several rules per tracked device; users can add, edit (level and actions) and remove them. Rule colour (green/amber/red) is derived from the level, not stored.
-- **Signal tone:** chosen per rule from the seven CC0 tones shipped with the app (chime, synth, marimba, bird, ethereal, hum, chord; no alarm; ADR 0026; licences per the hard constraint above) or a user-uploaded audio file (copied into app data so it survives the original being moved). "No sound" is the absence of the tone action.
+- **Signal tone:** chosen per rule from the seven CC0 tones shipped with the app (chime, synth, marimba, bird, ethereal, hum, chord; no alarm; ADR 0026; licences per the hard constraint above) or a user-uploaded WAV, OGG, FLAC or MP3 file of at most 5 s and 5 MB (copied into `%APPDATA%\budbattery\tones\` so it survives the original being moved, and can be deleted in the Reminders window; change 09, ADR 0027). "No sound" is the absence of the tone action.
 - **Default rule on first run: signal tone at 15%.** The user can edit or delete it. Default tone: chime (change 08).
 - A rule is armed until it fires. The first confirmed live level at or below its threshold fires it once, also right after start, reconnect or tracking; it re-arms when a live level rises above the threshold. Fired flags are saved, so a restart does not repeat a reminder. Only the lowest crossed rule fires, at most one reminder per poll. Never fire from stale, unconfirmed or disconnected values. No rules that fire on rising levels (ADR 0025).
 - Rules, fired flags and the follow-up are stored per device and kept when another device is tracked; tracking a device judges it afresh (ADR 0025).
@@ -125,12 +126,12 @@ tools/                 # not shipped (tray icon render sheet and demo)
 - **The tray icon shows the tracked device's level as a number (e.g. `84`).** There are no per-percent image assets: the icon is a `QPixmap` painted at runtime with `QPainter` each time the level or state changes, set via `QSystemTrayIcon.setIcon`, as a `QIcon` with the pixmap sizes for the current DPI (16/20/24/32 px). The design is fixed in ADR 0020: one bordered tile for every state (level, no level, disconnected, no device, not found, Bluetooth off), Segoe UI digits, `100` condensed, a level bar at every size.
 - **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The same design is used at every size, including 16 px (approved from real renders and the real tray, ADR 0020). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
 - Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted, without a battery bar, with "Last seen" (ADR 0023). Sparkline and time-left are non-MVP and absent until history exists.
-- Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
-- Settings: reminder rules (add/edit/remove), poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
+- Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). The Reminders window is drawn by the app (own frame with rounded corners and shadow, own title bar with minimize and close, fixed width, height follows its content, no manual resizing, a token-styled scroll bar), edits the tracked device's rules and opens from a bell on the tracked device's card (change 09, ADR 0027). Uploaded tones can be deleted there. Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
+- Settings holds app-wide settings only (change 10): poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
 - **Localisation:** every user-visible string goes through `qsTr()` (QML) or `self.tr()` (Python/Widgets), extracted with `pyside6-lupdate` into `.ts` files; `%1` placeholders and `%n` plurals, no concatenation. English only for now. Wording of states S1–S8 is in ADR 0016.
 - Notifications: `QSystemTrayIcon.showMessage` (Windows toast).
 - Settings storage: `QSettings` or a small JSON in `%APPDATA%`. History: stdlib `sqlite3`.
-- Not yet designed (change 00 must add): add/edit rule editor, empty/error states (no paired devices, Bluetooth off, tracked device not found, bad tone upload, nothing tracked, nothing connected; device-list subgroups and disconnected row style), tray right-click menu, keyboard focus styling, segmented control and tone upload states.
+- Designed in change 09 and `design/components/`: the rule editor, tone list and upload states (including a bad upload), segmented control, toggle chip and radio row states. The other empty/error states, device-list subgroups, tray menu and focus styling were designed in change 00 (see `design/README.md`).
 
 ## Priorities
 

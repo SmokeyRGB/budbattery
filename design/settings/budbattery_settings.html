@@ -1,0 +1,506 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>budbattery Settings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#233662',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DCE2F9',
+        'light-on-primary-container': '#151B2C',
+        'light-secondary': '#585E72',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EBEDF7',
+        'light-on-secondary-container': '#2A3042',
+        'light-background': '#F7F6F3',
+        'light-on-background': '#181C22',
+        'light-surface': '#F7F6F3',
+        'light-surface-dim': '#E6E5E0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F0EC',
+        'light-surface-container': '#EAE9E4',
+        'light-surface-container-high': '#E2E1DC',
+        'light-surface-container-highest': '#D9D8D2',
+        'light-on-surface': '#181C22',
+        'light-surface-variant': '#E1E2EC',
+        'light-on-surface-variant': '#4F535C',
+        'light-outline': '#74777F',
+        'light-outline-variant': '#D4D5DC',
+        'light-healthy': '#146C43',
+        'light-on-healthy': '#FFFFFF',
+        'light-healthy-container': '#D3F4E2',
+        'light-on-healthy-container': '#06371F',
+        'light-warning': '#9A4800',
+        'light-on-warning': '#FFFFFF',
+        'light-warning-container': '#FCE6D2',
+        'light-on-warning-container': '#461E00',
+        'light-critical': '#B42318',
+        'light-on-critical': '#FFFFFF',
+        'light-critical-container': '#FEE4E2',
+        'light-on-critical-container': '#550D08',
+        'light-disconnected': '#5B616E',
+        'light-on-disconnected': '#FFFFFF',
+        'light-disconnected-container': '#E8EAEE',
+        'light-on-disconnected-container': '#2B2F36',
+        'light-error': '#B42318',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#B3C5FA',
+        'dark-on-primary': '#1C2F5A',
+        'dark-primary-container': '#334572',
+        'dark-on-primary-container': '#DAE2FF',
+        'dark-secondary': '#C0C6DD',
+        'dark-on-secondary': '#2A3042',
+        'dark-secondary-container': '#2D3240',
+        'dark-on-secondary-container': '#DCE2F9',
+        'dark-background': '#101318',
+        'dark-on-background': '#E6E8EE',
+        'dark-surface': '#14171D',
+        'dark-surface-dim': '#0E1015',
+        'dark-surface-bright': '#2A2E37',
+        'dark-surface-container-lowest': '#0C0E13',
+        'dark-surface-container-low': '#191D24',
+        'dark-surface-container': '#1E222B',
+        'dark-surface-container-high': '#262B35',
+        'dark-surface-container-highest': '#303642',
+        'dark-on-surface': '#E6E8EE',
+        'dark-surface-variant': '#2E333E',
+        'dark-on-surface-variant': '#AEB4C0',
+        'dark-outline': '#8B919E',
+        'dark-outline-variant': '#2F3440',
+        'dark-healthy': '#5FD397',
+        'dark-on-healthy': '#05331C',
+        'dark-healthy-container': '#0F4D2F',
+        'dark-on-healthy-container': '#C7F6DC',
+        'dark-warning': '#F5A65B',
+        'dark-on-warning': '#421D00',
+        'dark-warning-container': '#5C2B00',
+        'dark-on-warning-container': '#FCE6D2',
+        'dark-critical': '#F9897E',
+        'dark-on-critical': '#540B06',
+        'dark-critical-container': '#7A1610',
+        'dark-on-critical-container': '#FEE4E2',
+        'dark-disconnected': '#9AA0AC',
+        'dark-on-disconnected': '#1D2026',
+        'dark-disconnected-container': '#2A2E37',
+        'dark-on-disconnected-container': '#D4D7DF',
+        'dark-error': '#F9897E',
+        'dark-on-error': '#540B06',
+      },
+      borderRadius: {
+        'bar': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['44px', { lineHeight: '48px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-hero-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0em', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.005em', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.005em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.02em', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'popup-enter': '180ms',
+        'bar-ease': '280ms',
+        'dialog-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'popup-enter': '0ms',
+        'bar-ease': '0ms',
+        'dialog-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'popup-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'bar-ease': 'cubic-bezier(0.2, 0, 0, 1)',
+        'dialog-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="min-h-[1024px] bg-light-surface-dim dark:bg-dark-surface-dim text-light-on-surface dark:text-dark-on-surface font-body antialiased transition-colors duration-state-change ease-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] flex flex-col items-center justify-start py-gutter-xl px-page-margin gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Preview Header Bar (Theme Switcher) -->
+    <div class="w-full max-w-[1040px] flex flex-wrap items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">budbattery Settings</span>
+        <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">App-wide preferences · Windows 10 and 11</span>
+      </div>
+      <button type="button" onclick="toggleTheme()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+        <span class="material-symbols-outlined text-[16px]" id="theme-toggle-icon" aria-hidden="true">dark_mode</span>
+        <span id="theme-toggle-label">Dark mode</span>
+      </button>
+    </div>
+
+    <!-- Main Presentation Grid: 520 px Settings Window + Entry Points & Control States -->
+    <div class="w-full max-w-[1040px] grid grid-cols-1 lg:grid-cols-[520px_1fr] items-start gap-gutter-xl">
+
+      <!-- ==================== LEFT: ORDINARY 520 PX SETTINGS WINDOW ==================== -->
+      <div class="w-full max-w-[520px] rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm overflow-hidden flex flex-col" role="application" aria-label="budbattery Settings">
+
+        <!-- Native Windows Title Bar -->
+        <header class="h-10 px-gutter-md bg-light-surface-container-low dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between select-none">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span class="w-4 h-4 rounded-bar bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[12px]">headphones</span>
+            </span>
+            <span class="font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface truncate">budbattery Settings</span>
+          </div>
+          <div class="flex items-center gap-gutter-xs shrink-0" aria-label="Window controls">
+            <button type="button" aria-label="Minimize" class="w-8 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
+            </button>
+            <button type="button" aria-label="Maximize" class="w-8 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_box_outline_blank</span>
+            </button>
+            <button type="button" aria-label="Close" class="w-8 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-critical dark:hover:bg-dark-critical hover:text-light-on-critical dark:hover:text-dark-on-critical transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Compact Window Body (settings apply immediately; no Save button, no empty space) -->
+        <main class="p-page-margin space-y-gutter-lg bg-light-surface dark:bg-dark-surface">
+
+          <!-- Group 1: Updates -->
+          <section class="space-y-gutter-sm" aria-labelledby="heading-updates">
+            <h1 id="heading-updates" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Updates</h1>
+            <div class="p-gutter-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+              <div class="space-y-gutter-xs">
+                <span id="poll-label" class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface block">Poll interval</span>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">How often budbattery checks battery levels.</p>
+              </div>
+              <div role="radiogroup" aria-labelledby="poll-label" class="inline-flex rounded-sm p-gutter-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shrink-0">
+                <button type="button" role="radio" aria-checked="false" data-poll="15 s" onclick="setPoll(&#39;15 s&#39;)" class="poll-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">15 s</button>
+                <button type="button" role="radio" aria-checked="true" data-poll="30 s" onclick="setPoll(&#39;30 s&#39;)" class="poll-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">30 s</button>
+                <button type="button" role="radio" aria-checked="false" data-poll="60 s" onclick="setPoll(&#39;60 s&#39;)" class="poll-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">60 s</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Group 2: Startup -->
+          <section class="space-y-gutter-sm" aria-labelledby="heading-startup">
+            <h2 id="heading-startup" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Startup</h2>
+            <div class="p-gutter-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+              <div class="space-y-gutter-xs">
+                <span id="startup-label" class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface block">Start with Windows</span>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Launch quietly in the system tray when you sign in.</p>
+              </div>
+              <button type="button" id="startup-toggle" role="switch" aria-checked="true" aria-labelledby="startup-label" onclick="toggleStartup()" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-light-primary dark:bg-dark-primary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface-container-lowest dark:focus-visible:ring-offset-dark-surface-container-low">
+                <span id="startup-knob" class="inline-block h-4 w-4 transform rounded-full bg-light-on-primary dark:bg-dark-on-primary transition-transform duration-state-change translate-x-6"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Group 3: Appearance -->
+          <section class="space-y-gutter-sm" aria-labelledby="heading-appearance">
+            <h2 id="heading-appearance" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Appearance</h2>
+            <div class="p-gutter-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-md">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div class="space-y-gutter-xs">
+                  <span id="appearance-label" class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface block">Theme</span>
+                  <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">System follows the Windows app theme.</p>
+                </div>
+                <div role="radiogroup" aria-labelledby="appearance-label" class="inline-flex rounded-sm p-gutter-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shrink-0">
+                  <button type="button" role="radio" aria-checked="true" data-appearance="system" onclick="setAppearance(&#39;system&#39;)" class="appearance-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">System</button>
+                  <button type="button" role="radio" aria-checked="false" data-appearance="light" onclick="setAppearance(&#39;light&#39;)" class="appearance-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">Light</button>
+                  <button type="button" role="radio" aria-checked="false" data-appearance="dark" onclick="setAppearance(&#39;dark&#39;)" class="appearance-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">Dark</button>
+                </div>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+                The tray icon always follows the taskbar theme.
+              </p>
+            </div>
+          </section>
+
+        </main>
+      </div>
+
+      <!-- ==================== RIGHT: ENTRY POINTS & CONTROL STATES ==================== -->
+      <div class="w-full space-y-gutter-lg">
+
+        <!-- Entry Points: Tray Popup Header + Tray Right-Click Menu -->
+        <section class="p-gutter-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-md" aria-label="How Settings opens">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">How it opens</h2>
+
+          <!-- 1. Tray Popup Header with Gear Icon States -->
+          <div class="space-y-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block">Tray popup header (Settings gear next to Refresh)</span>
+
+            <!-- Actual Popup Header Preview -->
+            <div class="max-w-[340px] px-gutter-md py-gutter-sm rounded-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">bluetooth_connected</span>
+                <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">budbattery</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Refresh battery" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">refresh</span>
+                </button>
+                <button type="button" aria-label="Settings" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Gear Icon Button 4 States -->
+            <div class="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Settings (Default)" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Default</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Settings (Hover)" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Hover</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" aria-label="Settings (Focus)" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container text-light-primary dark:text-dark-primary border border-light-primary dark:border-dark-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-2 ring-offset-light-surface-container-lowest dark:ring-offset-dark-surface-container-low">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Focus</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" disabled aria-label="Settings (Disabled)" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant/40 dark:text-dark-on-surface-variant/40 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 cursor-not-allowed">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+                </button>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disabled</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Tray Icon Right-Click Menu -->
+          <div class="space-y-gutter-sm pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block">Tray icon right-click menu</span>
+            <div class="w-56 p-gutter-xs rounded-md bg-light-surface dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-sm" role="menu" aria-label="Tray icon menu">
+              <button type="button" role="menuitem" class="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">open_in_new</span>
+                <span>Open budbattery</span>
+              </button>
+              <button type="button" role="menuitem" class="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm font-body text-body-md font-medium bg-light-primary-container/60 dark:bg-dark-primary-container/60 text-light-on-primary-container dark:text-dark-on-primary-container text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
+                <span>Settings</span>
+              </button>
+              <div class="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" role="separator"></div>
+              <button type="button" role="menuitem" class="w-full flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">power_settings_new</span>
+                <span>Quit</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Control States: Segmented Control & Toggle -->
+        <section class="p-gutter-lg rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-md" aria-label="Control states">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Control states</h2>
+
+          <!-- Segmented Control States -->
+          <div class="space-y-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block">Segmented control</span>
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <div class="inline-flex rounded-sm p-gutter-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+                <span class="px-gutter-md py-gutter-xs rounded-bar font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Default</span>
+                <span class="px-gutter-md py-gutter-xs rounded-bar font-label text-label-sm bg-light-surface-container-high dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface">Hover</span>
+                <span class="px-gutter-md py-gutter-xs rounded-bar font-label text-label-sm text-light-on-surface dark:text-dark-on-surface ring-2 ring-light-primary dark:ring-dark-primary">Focus</span>
+                <span class="px-gutter-md py-gutter-xs rounded-bar font-label text-label-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm">Selected</span>
+                <span class="px-gutter-md py-gutter-xs rounded-bar font-label text-label-sm text-light-disconnected dark:text-dark-disconnected cursor-not-allowed">Disabled</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Toggle States -->
+          <div class="space-y-gutter-sm pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase tracking-wider block">Toggle</span>
+            <div class="flex flex-wrap items-center gap-gutter-lg">
+              <!-- Default (Off) -->
+              <div class="flex items-center gap-gutter-xs">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-outline dark:bg-dark-outline">
+                  <span class="inline-block h-4 w-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary translate-x-1"></span>
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Default</span>
+              </div>
+              <!-- Hover -->
+              <div class="flex items-center gap-gutter-xs">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-secondary dark:bg-dark-secondary">
+                  <span class="inline-block h-4 w-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary translate-x-1"></span>
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Hover</span>
+              </div>
+              <!-- Focus -->
+              <div class="flex items-center gap-gutter-xs">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-primary dark:bg-dark-primary ring-2 ring-light-primary dark:ring-dark-primary ring-offset-2 ring-offset-light-surface-container-lowest dark:ring-offset-dark-surface-container-low">
+                  <span class="inline-block h-4 w-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary translate-x-6"></span>
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Focus</span>
+              </div>
+              <!-- Selected (On) -->
+              <div class="flex items-center gap-gutter-xs">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-primary dark:bg-dark-primary">
+                  <span class="inline-block h-4 w-4 rounded-full bg-light-on-primary dark:bg-dark-on-primary translate-x-6"></span>
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Selected</span>
+              </div>
+              <!-- Disabled -->
+              <div class="flex items-center gap-gutter-xs">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high opacity-60 cursor-not-allowed">
+                  <span class="inline-block h-4 w-4 rounded-full bg-light-on-surface-variant/60 dark:bg-dark-on-surface-variant/60 translate-x-1"></span>
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Disabled</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var state = {
+      poll: '30 s',
+      startup: true,
+      appearance: 'system'
+    };
+
+    function renderPoll() {
+      document.querySelectorAll('.poll-btn').forEach(function (btn) {
+        var active = btn.getAttribute('data-poll') === state.poll;
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+        if (active) {
+          btn.className = 'poll-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary';
+        } else {
+          btn.className = 'poll-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary';
+        }
+      });
+    }
+
+    function renderStartup() {
+      var toggle = document.getElementById('startup-toggle');
+      var knob = document.getElementById('startup-knob');
+      toggle.setAttribute('aria-checked', state.startup ? 'true' : 'false');
+      if (state.startup) {
+        toggle.classList.add('bg-light-primary', 'dark:bg-dark-primary');
+        toggle.classList.remove('bg-light-outline', 'dark:bg-dark-outline');
+        knob.classList.add('translate-x-6');
+        knob.classList.remove('translate-x-1');
+      } else {
+        toggle.classList.remove('bg-light-primary', 'dark:bg-dark-primary');
+        toggle.classList.add('bg-light-outline', 'dark:bg-dark-outline');
+        knob.classList.remove('translate-x-6');
+        knob.classList.add('translate-x-1');
+      }
+    }
+
+    function renderAppearance() {
+      document.querySelectorAll('.appearance-btn').forEach(function (btn) {
+        var active = btn.getAttribute('data-appearance') === state.appearance;
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+        if (active) {
+          btn.className = 'appearance-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface shadow-sm transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary';
+        } else {
+          btn.className = 'appearance-btn px-gutter-md py-gutter-xs rounded-bar font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary';
+        }
+      });
+    }
+
+    function updateThemeBtn() {
+      var isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-toggle-icon').textContent = isDark ? 'light_mode' : 'dark_mode';
+      document.getElementById('theme-toggle-label').textContent = isDark ? 'Light mode' : 'Dark mode';
+    }
+
+    function setPoll(val) {
+      state.poll = val;
+      renderPoll();
+    }
+
+    function toggleStartup() {
+      state.startup = !state.startup;
+      renderStartup();
+    }
+
+    function setAppearance(mode) {
+      state.appearance = mode;
+      if (mode === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else if (mode === 'light') {
+        document.documentElement.classList.remove('dark');
+      }
+      updateThemeBtn();
+      renderAppearance();
+    }
+
+    function toggleTheme() {
+      var isDark = document.documentElement.classList.toggle('dark');
+      state.appearance = isDark ? 'dark' : 'light';
+      updateThemeBtn();
+      renderAppearance();
+    }
+
+    renderPoll();
+    renderStartup();
+    renderAppearance();
+    updateThemeBtn();
+  </script>
+
+
+</body></html>

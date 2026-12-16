@@ -366,3 +366,47 @@ def test_tracked_not_connected_row_is_marked_tracked():
     off = entry(MAC2, "Example Speaker", connected=False, battery=60, tracked=True)
     row = view(snap(TrackedState.DISCONNECTED, off, [off])).not_connected_rows[0]
     assert row.tracked and row.muted
+
+
+# --- the Reminders button (change 09, task 8.1) ---
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        TrackedState.LIVE,
+        TrackedState.NO_LEVEL,
+        TrackedState.STALE,
+        TrackedState.DISCONNECTED,
+        TrackedState.NOT_FOUND,
+        TrackedState.BLUETOOTH_OFF,
+    ],
+)
+def test_the_card_offers_reminders_in_every_state_with_a_tracked_device(state):
+    e = entry(tracked=True, connected=state in (TrackedState.LIVE, TrackedState.STALE))
+    card = view(snap(state, e, [e])).card
+    assert card.can_remind is True
+    assert card.device_name == "Example Buds"
+
+
+def test_the_card_offers_reminders_when_the_tracked_device_is_not_listed():
+    snapshot = replace(
+        snap(TrackedState.BLUETOOTH_OFF), tracked=None, tracked_macs=frozenset({MAC1})
+    )
+    card = view(snapshot).card
+    assert card.can_remind is True
+    assert card.device_name == MAC1  # no name yet: the MAC stands in
+
+
+@pytest.mark.parametrize("state", [TrackedState.NOTHING_TRACKED, TrackedState.NO_DEVICES])
+def test_the_card_has_no_reminders_without_a_tracked_device(state):
+    card = view(snap(state, None, [entry()])).card
+    assert card.can_remind is False
+    assert card.device_name == ""
+
+
+def test_the_view_dict_carries_the_reminders_keys():
+    e = entry(tracked=True)
+    data = view_to_dict(view(snap(TrackedState.LIVE, e, [e])))
+    assert data["card"]["canRemind"] is True
+    assert data["card"]["deviceName"] == "Example Buds"

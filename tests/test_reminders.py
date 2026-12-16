@@ -13,10 +13,13 @@ from budbattery.reminders import (
     FollowUp,
     Reminder,
     Rule,
+    RuleEdit,
     TimedFollowUp,
+    apply_edit,
     evaluate,
     evaluate_timed,
     lower_rule_floor,
+    replace_rules,
     with_follow_up,
 )
 
@@ -480,3 +483,125 @@ def test_timed_floor_is_the_highest_lower_rule():
     rules = (Rule(15, TONE), Rule(10, TONE))
     _, reminder = step_timed(timed(), 14, now=T0 + timedelta(minutes=10), rules=rules)
     assert reminder is not None and reminder.floor == 10
+
+
+# --- change 09: rule edits (design D1) ---------------------------------------------------------
+
+
+def rules_of(*levels):
+    return tuple(Rule(n, TONE) for n in levels)
+
+
+def test_edit_add_appends():
+    new = Rule(30, TOAST)
+    assert apply_edit(rules_of(15), RuleEdit(None, new)) == (Rule(15, TONE), new)
+
+
+def test_edit_change_replaces_in_place_and_keeps_the_position():
+    new = Rule(20, DIALOG, "chime")
+    assert apply_edit(rules_of(40, 15, 10), RuleEdit(15, new)) == (
+        Rule(40, TONE),
+        new,
+        Rule(10, TONE),
+    )
+
+
+def test_edit_change_may_keep_the_level():
+    new = Rule(15, TOAST)
+    assert apply_edit(rules_of(15), RuleEdit(15, new)) == (new,)
+
+
+def test_edit_remove_drops_the_rule():
+    assert apply_edit(rules_of(40, 15), RuleEdit(40, None)) == rules_of(15)
+
+
+def test_edit_returns_a_new_tuple_and_leaves_the_input_alone():
+    rules = rules_of(15)
+    result = apply_edit(rules, RuleEdit(None, Rule(30, TONE)))
+    assert rules == rules_of(15) and result is not rules
+
+
+def test_edit_remove_of_the_last_rule_gives_an_empty_tuple():
+    assert apply_edit(rules_of(15), RuleEdit(15, None)) == ()
+
+
+def test_edit_change_of_a_missing_level_raises():
+    with pytest.raises(ValueError):
+        apply_edit(rules_of(15), RuleEdit(20, Rule(25, TONE)))
+
+
+def test_edit_remove_of_a_missing_level_raises():
+    with pytest.raises(ValueError):
+        apply_edit(rules_of(15), RuleEdit(20, None))
+
+
+def test_edit_with_nothing_raises():
+    with pytest.raises(ValueError):
+        RuleEdit(None, None)
+
+
+@pytest.mark.parametrize("old", [0, 100, True, 15.0, "15"])
+def test_edit_old_level_must_be_an_int_1_to_99(old):
+    with pytest.raises(ValueError):
+        RuleEdit(old, None)
+
+
+def test_edit_rule_must_be_a_rule():
+    with pytest.raises(ValueError):
+        RuleEdit(None, "rule")  # type: ignore[arg-type]
+
+
+def test_edit_add_with_a_duplicate_level_raises():
+    with pytest.raises(ValueError):
+        apply_edit(rules_of(15, 30), RuleEdit(None, Rule(30, TOAST)))
+
+
+def test_edit_change_onto_another_rules_level_raises():
+    with pytest.raises(ValueError):
+        apply_edit(rules_of(15, 30), RuleEdit(15, Rule(30, TOAST)))
+
+
+def test_replace_rules_keeps_fired_for_a_surviving_level():
+    state = dr(15, 30, fired={15, 30})
+    new = replace_rules(state, rules_of(15, 40))
+    assert new.rules == rules_of(15, 40) and new.fired == {15}
+
+
+def test_replace_rules_drops_fired_for_a_changed_level():
+    state = dr(15, fired={15})
+    new = replace_rules(state, apply_edit(state.rules, RuleEdit(15, Rule(20, TONE))))
+    assert new.fired == frozenset()
+
+
+def test_replace_rules_keeps_a_follow_up_when_its_rule_survives():
+    follow_up = FollowUp(7, 15, TONE, None)
+    state = dr(15, fired={15}, follow_up=follow_up)
+    assert replace_rules(state, rules_of(15, 40)).follow_up == follow_up
+
+
+def test_replace_rules_keeps_a_follow_up_when_only_the_tone_changed():
+    follow_up = FollowUp(7, 15, TONE, None)
+    state = dr(15, fired={15}, follow_up=follow_up)
+    new = replace_rules(state, (Rule(15, TONE, "marimba"),))
+    assert new.follow_up == follow_up and new.fired == {15}
+
+
+def test_replace_rules_drops_a_follow_up_when_its_rule_is_removed():
+    state = dr(15, 30, fired={15}, follow_up=FollowUp(7, 15, TONE, None))
+    assert replace_rules(state, rules_of(30)).follow_up is None
+
+
+def test_replace_rules_drops_a_follow_up_when_its_rule_changed_level():
+    state = dr(15, fired={15}, follow_up=FollowUp(7, 15, TONE, None))
+    assert replace_rules(state, rules_of(20)).follow_up is None
+
+
+def test_replace_rules_accepts_an_empty_list():
+    state = dr(15, fired={15}, follow_up=FollowUp(7, 15, TONE, None))
+    new = replace_rules(state, ())
+    assert new == DeviceReminders(())
+
+
+def test_replace_rules_rejects_duplicate_levels():
+    with pytest.raises(ValueError):
+        replace_rules(dr(15), rules_of(20, 20))

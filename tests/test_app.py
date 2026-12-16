@@ -17,7 +17,7 @@ from budbattery.backend.base import Reading, Scan
 from budbattery.backend.fake import FakeBackend
 from budbattery.config import Config, ConfigStore
 from budbattery.instance import SingleInstance
-from budbattery.reminders import Action, DeviceReminders, Rule
+from budbattery.reminders import Action, DeviceReminders, Rule, RuleEdit
 from budbattery.service import DeviceService
 
 MAC = "02:00:00:00:00:01"
@@ -51,6 +51,7 @@ class Spies:
         self.trays = []
         self.popups = []
         self.dialogs = []
+        self.reminders = []
         self.opens = 0
         real_popup = app_module.PopupController
 
@@ -72,6 +73,14 @@ class Spies:
                 spies.dialogs.append(self)
 
         monkeypatch.setattr(app_module, "ReminderDialogController", SpyDialog)
+        real_reminders = app_module.RemindersWindowController
+
+        class SpyReminders(real_reminders):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                spies.reminders.append(self)
+
+        monkeypatch.setattr(app_module, "RemindersWindowController", SpyReminders)
         real_tray = app_module.TrayController
 
         class SpyTray(real_tray):
@@ -572,3 +581,88 @@ def test_quitting_with_the_dialog_shown_exits_cleanly(env, monkeypatch):
     assert "ERROR" not in log_text
     assert "Traceback" not in log_text
     assert "stopped" in log_text
+
+
+# -- change 09: the Reminders window (design D8) ------------------------------------------------
+
+
+def test_the_bell_opens_one_reminders_window(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    windows = []
+
+    def quit_when():
+        popup = spies.popups[0] if spies.popups else None
+        controller = spies.reminders[0] if spies.reminders else None
+        if popup is None or controller is None or controller._snapshot is None:
+            return False
+        if len(windows) < 2:
+            popup.remind()  # what the bell does
+            windows.append(controller.window)
+            return False
+        return True
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=50, quit_when=quit_when)
+    assert code == 0
+    assert windows[0] is not None and windows[1] is windows[0]
+    assert spies.reminders[0].window is None  # closed at shutdown
+
+
+def test_an_edit_in_the_reminders_window_is_saved_and_comes_back(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    state = {"saved": False}
+
+    def quit_when():
+        controller = spies.reminders[0] if spies.reminders else None
+        if controller is None or controller._snapshot is None:
+            return False
+        if not state["saved"]:
+            state["saved"] = True
+            controller.addRule()
+            controller.setLevelText("30")
+            controller.toggleAction("toast")
+            controller.save()
+        return any(row["level"] == 30 for row in controller.rows)  # from the next snapshot
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=50, quit_when=quit_when)
+    assert code == 0
+    rules = ConfigStore(env["store"].path).load().reminders[MAC].rules
+    assert Rule(30, frozenset({Action.TONE, Action.TOAST})) in rules
+    assert Rule(15, frozenset({Action.TONE})) in rules
+
+
+def test_a_refused_edit_reaches_the_reminders_window(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    state = {"sent": False}
+
+    def quit_when():
+        controller = spies.reminders[0] if spies.reminders else None
+        if controller is None or controller._snapshot is None:
+            return False
+        if not state["sent"]:
+            state["sent"] = True  # a rule at 15% exists already: the service refuses the add
+            controller.editRequested.emit(MAC, RuleEdit(None, Rule(15, frozenset({Action.TOAST}))))
+        return bool(controller.note)
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=50, quit_when=quit_when)
+    assert code == 0
+    assert spies.reminders[0].note.startswith("Your change was not saved")
+
+
+def test_shutdown_closes_the_reminders_window_before_stopping_the_player(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    order = []
+    real_close = app_module.RemindersWindowController.close
+    real_stop = app_module.TonePlayer.stop
+    monkeypatch.setattr(
+        app_module.RemindersWindowController,
+        "close",
+        lambda self: (order.append("reminders.close"), real_close(self))[1],
+    )
+    monkeypatch.setattr(
+        app_module.TonePlayer,
+        "stop",
+        lambda self: (order.append("player.stop"), real_stop(self))[1],
+    )
+    code = run_app(env, FakeBackend([a_scan()]), spies)
+    assert code == 0
+    assert order.index("reminders.close") < order.index("player.stop")

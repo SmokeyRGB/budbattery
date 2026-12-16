@@ -218,8 +218,71 @@ def test_stop_stops_the_player(make_player):
     assert fake.calls[-1] == ("stop",)
 
 
+def test_release_stops_and_clears_the_source(make_player):
+    player, fake, _ = make_player()
+    player.play("bird")
+    fake.calls.clear()
+    player.release()
+    assert fake.calls[0] == ("stop",)
+    assert fake.calls[1][0] == "source"
+    assert fake.calls[1][1].isEmpty()
+
+
 def test_the_source_is_a_local_file_url(make_player, dirs):
     player, fake, _ = make_player()
     player.play("bird")
     url = next(c[1] for c in fake.calls if c[0] == "source")
     assert url == QUrl.fromLocalFile(str(path_of(dirs, "bird.ogg")))
+
+
+# --- change 09: display names and the uploaded tones ---------------------------------------
+
+
+def test_supported_extensions():
+    assert tones.SUPPORTED_EXTENSIONS == (".wav", ".ogg", ".flac", ".mp3")
+
+
+def test_a_shipped_tone_has_a_translated_name(qapp, dirs):
+    assets, custom = dirs
+    assert tones.display_name("marimba", custom) == ("Marimba", False)
+    assert tones.display_name("marimba", custom, assets) == ("Marimba", False)
+
+
+def test_a_shipped_tone_is_missing_only_when_the_assets_folder_is_given(qapp, dirs):
+    assets, custom = dirs
+    (assets / "marimba.wav").unlink()
+    assert tones.display_name("marimba", custom) == ("Marimba", False)
+    assert tones.display_name("marimba", custom, assets) == ("Marimba", True)
+
+
+def test_none_shows_the_default_tones_name(qapp, dirs):
+    assert tones.display_name(None, dirs[1]) == ("Chime", False)
+
+
+def test_a_custom_tone_shows_its_stem_and_is_missing_without_its_file(qapp, dirs):
+    _, custom = dirs
+    assert tones.display_name("custom/doorbell.wav", custom) == ("doorbell", True)
+    (custom / "doorbell.wav").write_bytes(b"x")
+    assert tones.display_name("custom/doorbell.wav", custom) == ("doorbell", False)
+
+
+def test_an_unknown_id_is_shown_as_itself_and_missing(qapp, dirs):
+    assert tones.display_name("nope", dirs[1]) == ("nope", True)
+
+
+def test_list_custom_filters_sorts_and_skips_temporary_files(tmp_path):
+    folder = tmp_path / "tones"
+    folder.mkdir()
+    for name in ("b.wav", "A.OGG", "c.flac", "d.mp3", "e.txt", ".upload-1.wav", "noext"):
+        (folder / name).write_bytes(b"x")
+    (folder / "sub.wav").mkdir()
+    assert tones.list_custom(folder) == [
+        "custom/A.OGG",
+        "custom/b.wav",
+        "custom/c.flac",
+        "custom/d.mp3",
+    ]
+
+
+def test_list_custom_of_a_missing_folder_is_empty(tmp_path):
+    assert tones.list_custom(tmp_path / "none") == []

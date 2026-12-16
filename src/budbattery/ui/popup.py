@@ -167,6 +167,7 @@ class PopupController(QObject):
     refreshRequested = Signal()
     quitRequested = Signal()
     trackRequested = Signal(str)
+    remindersRequested = Signal()
 
     def __init__(
         self,
@@ -272,6 +273,16 @@ class PopupController(QObject):
             return
         self._pending_track = mac
         self.trackRequested.emit(mac)
+
+    @Slot()
+    def remind(self) -> None:
+        """The card's Reminders button: close the popup, then ask for the Reminders window.
+
+        The popup closes first, so the window that takes the focus does not start a focus-loss
+        dismissal of its own (change 09, design D8).
+        """
+        self.dismiss()
+        self.remindersRequested.emit()
 
     @Slot()
     def quit(self) -> None:

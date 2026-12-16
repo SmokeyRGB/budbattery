@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, QUrl
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QObject, QUrl
 from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
 
 from budbattery.reminders import Reminder
@@ -21,6 +21,8 @@ from budbattery.reminders import Reminder
 log = logging.getLogger(__name__)
 
 CUSTOM_PREFIX = "custom/"
+SUPPORTED_EXTENSIONS = (".wav", ".ogg", ".flac", ".mp3")
+UPLOAD_TEMP_PREFIX = ".upload-"  # a copy in progress (change 09)
 
 
 @dataclass(frozen=True)
@@ -32,13 +34,13 @@ class Tone:
 
 # The owner's choice (change 08 task 2.2); sources and licences are in assets/LICENSES.md.
 SHIPPED: tuple[Tone, ...] = (
-    Tone("chime", "chime.wav", "Chime"),
-    Tone("synth", "synth.ogg", "Synth"),
-    Tone("marimba", "marimba.wav", "Marimba"),
-    Tone("bird", "bird.ogg", "Bird"),
-    Tone("ethereal", "ethereal.wav", "Ethereal"),
-    Tone("hum", "hum.wav", "Hum"),
-    Tone("chord", "chord.flac", "Chord"),
+    Tone("chime", "chime.wav", QT_TRANSLATE_NOOP("tones", "Chime")),
+    Tone("synth", "synth.ogg", QT_TRANSLATE_NOOP("tones", "Synth")),
+    Tone("marimba", "marimba.wav", QT_TRANSLATE_NOOP("tones", "Marimba")),
+    Tone("bird", "bird.ogg", QT_TRANSLATE_NOOP("tones", "Bird")),
+    Tone("ethereal", "ethereal.wav", QT_TRANSLATE_NOOP("tones", "Ethereal")),
+    Tone("hum", "hum.wav", QT_TRANSLATE_NOOP("tones", "Hum")),
+    Tone("chord", "chord.flac", QT_TRANSLATE_NOOP("tones", "Chord")),
 )
 DEFAULT_TONE = "chime"
 
@@ -61,6 +63,39 @@ def resolve(tone_id: str | None, assets_dir: Path, custom_dir: Path) -> Path | N
         if tone.id == tone_id:
             return _existing(assets_dir / tone.file)
     return None
+
+
+def display_name(
+    tone_id: str | None, custom_dir: Path, assets_dir: Path | None = None
+) -> tuple[str, bool]:
+    """The name to show for `tone_id` and whether the tone is missing (change 09, design D5).
+
+    A shipped tone is missing only when `assets_dir` is given and its file is absent."""
+    if tone_id is None:
+        tone_id = DEFAULT_TONE
+    if tone_id.startswith(CUSTOM_PREFIX):
+        name = tone_id[len(CUSTOM_PREFIX) :]
+        stem = Path(name).stem or name
+        return stem, resolve(tone_id, Path(), custom_dir) is None
+    for tone in SHIPPED:
+        if tone.id == tone_id:
+            missing = assets_dir is not None and not (assets_dir / tone.file).is_file()
+            return QCoreApplication.translate("tones", tone.name), missing
+    return tone_id, True
+
+
+def list_custom(custom_dir: Path) -> list[str]:
+    """Ids of the uploaded tones in `custom_dir`, sorted by name, case-insensitive."""
+    if not custom_dir.is_dir():
+        return []
+    names = [
+        entry.name
+        for entry in custom_dir.iterdir()
+        if entry.is_file()
+        and not entry.name.startswith(UPLOAD_TEMP_PREFIX)
+        and entry.suffix.lower() in SUPPORTED_EXTENSIONS
+    ]
+    return [CUSTOM_PREFIX + name for name in sorted(names, key=lambda n: (n.lower(), n))]
 
 
 class TonePlayer(QObject):
@@ -109,6 +144,11 @@ class TonePlayer(QObject):
 
     def stop(self) -> None:
         self._player.stop()
+
+    def release(self) -> None:
+        """Stop and let go of the file, so Windows lets it be deleted (change 09, design D11)."""
+        self._player.stop()
+        self._player.setSource(QUrl())
 
     def _start(self, path: Path, is_default: bool) -> None:
         self._playing_default = is_default

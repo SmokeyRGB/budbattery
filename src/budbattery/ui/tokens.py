@@ -191,6 +191,9 @@ RADII: dict[str, int] = {
 # Fixed sizes of the popup and its parts, in px (opacities are unitless). Added by change 05.
 SIZES: dict[str, int | float] = {
     "popup_card_width": 380,
+    "reminders_window_width": 520,  # change 09
+    "level_field_width": 56,  # change 09
+    "scroll_bar_width": 8,  # change 09
     "icon_sm": 16,
     "icon_md": 18,
     "icon_lg": 20,

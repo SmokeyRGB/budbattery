@@ -1,6 +1,6 @@
 """Popup.qml and PopupController, loaded offscreen (change 05, tasks 5.2 and 5.3)."""
 
-import time
+import types
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -128,6 +128,31 @@ def _clean(request):
     yield
 
 
+class FakeClock:
+    """A controllable `time.monotonic` for the popup's reopen guard and swallow (change 09, 8.3).
+
+    A guard that is measured against real `QTest.qWait` gaps fails under load: a wait can run
+    longer than the guard. With this clock only `advance` moves time, and `qWait` stays only where
+    the fade has to run."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = FakeClock()
+    # popup.py only uses `time.monotonic`: replace the module reference, not the global clock
+    monkeypatch.setattr(popup_module, "time", types.SimpleNamespace(monotonic=fake))
+    return fake
+
+
 def dismiss_and_wait(env):
     QMetaObject.invokeMethod(env.window, "dismiss", Q_ARG("QVariant", "other"))
     QTest.qWait(200)
@@ -171,14 +196,14 @@ def test_open_shows_and_dismiss_hides_after_the_delay(env):
     assert not env.window.isVisible()
 
 
-def test_toggle_within_guard_does_not_reopen(env):
+def test_toggle_within_guard_does_not_reopen(env, clock):
     env.controller.open()
     dismiss_and_wait(env)
     assert not env.controller.is_visible()
-    env.controller._last_hide = time.monotonic()
+    env.controller._last_hide = clock()
     env.controller.toggle()
     assert not env.controller.is_visible()
-    env.controller._last_hide = time.monotonic() - popup_module.REOPEN_GUARD_S - 0.1
+    clock.advance(popup_module.REOPEN_GUARD_S + 0.1)
     env.controller.toggle()
     assert env.controller.is_visible()
 
@@ -645,9 +670,10 @@ def _open_then_lose_focus(env, *, tray, cursor, left_down=True):
     _focus_lost(env)
 
 
-def test_slow_click_on_the_icon_after_a_focus_loss_does_not_reopen(env):
+def test_slow_click_on_the_icon_after_a_focus_loss_does_not_reopen(env, clock):
     _open_then_lose_focus(env, tray=TRAY, cursor=(1810, 1050))
-    QTest.qWait(1000)  # the button is held for 1 s
+    QTest.qWait(200)  # the fade runs
+    clock.advance(1.0)  # the button is held for 1 s
     assert not env.controller.is_visible()
     env.controller.toggle()  # the release
     assert not env.controller.is_visible()
@@ -695,23 +721,32 @@ def test_click_elsewhere_then_on_the_icon_opens_at_once(env):
     assert env.controller.is_visible()
 
 
-def test_without_an_icon_position_a_short_guard_runs_from_the_focus_loss(env):
+def test_without_an_icon_position_a_short_guard_runs_from_the_focus_loss(env, clock):
     _open_then_lose_focus(env, tray=QRect(0, 0, 1, 1), cursor=(0, 0))
-    QTest.qWait(150)
+    QTest.qWait(150)  # the fade runs
+    clock.advance(0.15)
     assert not env.controller.is_visible()
-    env.controller.toggle()
+    env.controller.toggle()  # inside the guard
     assert not env.controller.is_visible()
-    QTest.qWait(350)  # 0.5 s after the focus loss
+    clock.advance(0.35)  # 0.5 s after the focus loss
     env.controller.toggle()
     assert env.controller.is_visible()
 
 
-def test_the_swallow_expires(env, monkeypatch):
-    monkeypatch.setattr(popup_module, "SWALLOW_S", 0.3)
+def test_the_swallow_expires(env, clock):
     _open_then_lose_focus(env, tray=TRAY, cursor=(1810, 1050))
-    QTest.qWait(400)
+    QTest.qWait(200)  # the fade runs: a click during it would be handled by the fade branch
+    clock.advance(popup_module.SWALLOW_S + 0.1)
     env.controller.toggle()
     assert env.controller.is_visible()
+
+
+def test_the_swallow_still_holds_just_before_it_expires(env, clock):
+    _open_then_lose_focus(env, tray=TRAY, cursor=(1810, 1050))
+    QTest.qWait(200)
+    clock.advance(popup_module.SWALLOW_S - 0.1)
+    env.controller.toggle()
+    assert not env.controller.is_visible()  # swallowed
 
 
 def test_opening_clears_an_armed_swallow(env):
@@ -1095,16 +1130,103 @@ def test_a_snapshot_between_pointing_and_clicking_selects_what_is_under_the_poin
     assert requests == [MAC % 4]
 
 
-def test_tab_goes_from_refresh_to_the_first_row(env):
+def test_tab_goes_from_refresh_to_the_bell_then_the_first_row(env):
     from PySide6.QtCore import Qt
 
     _open_s1(env)
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Refresh
+    assert _by_icon(env, "refresh").property("activeFocus") is True
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # the card's Reminders button
+    assert _bell(env).property("activeFocus") is True
+    assert _bell(env).property("mouseFocused") is False
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Connected header
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # first row
     first = _rows(env)[0]
     assert first.property("activeFocus") is True
     assert first.property("mouseFocused") is False
+
+
+def test_tab_goes_from_refresh_to_the_first_row_when_nothing_is_tracked(env):
+    from PySide6.QtCore import Qt
+
+    env.controller.on_snapshot(fixtures()["S3-connected"])
+    env.controller.open()
+    env.controller._ticker.stop()
+    QTest.qWait(450)
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Refresh
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Connected header
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # first row
+    assert _rows(env)[0].property("activeFocus") is True
+
+
+# --- the card's Reminders button (change 09, task 8.1) ---
+
+
+def _bell(env):
+    found = [o for o in env.window.findChildren(QObject) if o.objectName() == "remindersButton"]
+    assert len(found) == 1
+    return found[0]
+
+
+def _bell_visible(env):
+    found = [o for o in env.window.findChildren(QObject) if o.objectName() == "remindersButton"]
+    return bool(found) and all(_as_item(o).isVisible() for o in found)
+
+
+def _s8_tracked():
+    s = snap(TrackedState.BLUETOOTH_OFF)
+    return Snapshot(**{**s.__dict__, "tracked_macs": frozenset({MAC % 1})})
+
+
+@pytest.mark.parametrize("state", ["S1", "S1-low", "S2", "S4", "S6", "S7", "S8"])
+def test_the_bell_shows_in_every_card_state_with_a_tracked_device(env, state):
+    env.controller.open()
+    shot = _s8_tracked() if state == "S8" else fixtures()[state]
+    env.controller.on_snapshot(shot)
+    QTest.qWait(30)
+    assert _bell_visible(env), state
+    assert _bell(env).property("icon") == "notifications"
+    assert _bell(env).property("enabled") is True  # it has no disabled state
+
+
+@pytest.mark.parametrize("state", ["S3-connected", "S3-nothing", "S5"])
+def test_the_bell_is_absent_without_a_tracked_device(env, state):
+    env.controller.open()
+    env.controller.on_snapshot(fixtures()[state])
+    QTest.qWait(30)
+    assert not _bell_visible(env), state
+
+
+def test_no_bell_before_the_first_scan(env):
+    env.controller.open()
+    QTest.qWait(30)
+    assert not _bell_visible(env)
+
+
+def test_activating_the_bell_closes_the_popup_and_asks_for_the_window(env):
+    asked = []
+    env.controller.remindersRequested.connect(lambda: asked.append(1))
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(100)
+    QMetaObject.invokeMethod(_bell(env), "clicked")
+    assert asked == [1]
+    assert env.controller._closing()  # the popup is fading out
+    QTest.qWait(250)
+    assert not env.controller.is_visible()
+    env.controller.remindersRequested.disconnect()
+
+
+def test_the_bell_has_the_accessible_name_of_the_device(env):
+    from PySide6.QtGui import QAccessible
+
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(30)
+    QAccessible.setActive(True)
+    interface = QAccessible.queryAccessibleInterface(_bell(env))
+    assert interface is not None
+    assert interface.text(QAccessible.Text.Name) == "Reminders for Example Buds"
 
 
 def test_a_tabbed_to_row_scrolls_into_view(env):

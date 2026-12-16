@@ -118,6 +118,58 @@ class DeviceReminders:
 
 
 @dataclass(frozen=True)
+class RuleEdit:
+    """One change to a device's rules (change 09).
+
+    Add: ``old_level`` is None. Change: both set. Remove: ``rule`` is None.
+    """
+
+    old_level: int | None
+    rule: Rule | None
+
+    def __post_init__(self) -> None:
+        if self.old_level is None and self.rule is None:
+            raise ValueError("a rule edit needs an old level, a rule, or both")
+        if self.old_level is not None and (
+            not _is_int(self.old_level) or not 1 <= self.old_level <= 99
+        ):
+            raise ValueError(f"old level must be an int 1..99, got {self.old_level!r}")
+        if self.rule is not None and not isinstance(self.rule, Rule):
+            raise ValueError(f"rule must be a Rule, got {self.rule!r}")
+
+
+def apply_edit(rules: tuple[Rule, ...], edit: RuleEdit) -> tuple[Rule, ...]:
+    """Return ``rules`` with ``edit`` applied (a change keeps the rule's position).
+
+    Raises ValueError when ``old_level`` has no rule or the result has duplicate levels.
+    """
+    result = list(rules)
+    if edit.old_level is not None:
+        index = next((i for i, r in enumerate(result) if r.level == edit.old_level), None)
+        if index is None:
+            raise ValueError(f"no rule at level {edit.old_level}")
+        if edit.rule is None:
+            del result[index]
+        else:
+            result[index] = edit.rule
+    elif edit.rule is not None:
+        result.append(edit.rule)
+    levels = [r.level for r in result]
+    if len(set(levels)) != len(levels):
+        raise ValueError(f"rule levels must be distinct, got {levels!r}")
+    return tuple(result)
+
+
+def replace_rules(state: DeviceReminders, rules: tuple[Rule, ...]) -> DeviceReminders:
+    """``state`` with new rules: fired flags of gone levels drop out (the constructor does it);
+    a level follow-up stays only while a rule at its ``rearm_above`` still exists."""
+    follow_up = state.follow_up
+    if follow_up is not None and not any(r.level == follow_up.rearm_above for r in rules):
+        follow_up = None
+    return DeviceReminders(rules, state.fired, follow_up)
+
+
+@dataclass(frozen=True)
 class Reminder:
     """What fired. It carries no text; the handlers word it."""
 

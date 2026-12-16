@@ -25,6 +25,19 @@ Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution s
 | assets/icons/schedule.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/schedule/materialsymbolsoutlined/schedule_24px.svg | Apache-2.0 | no | 2026-12-09 |
 | assets/icons/settings.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/settings/materialsymbolsoutlined/settings_24px.svg | Apache-2.0 | no | 2026-12-09 |
 | assets/icons/speaker.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/speaker/materialsymbolsoutlined/speaker_24px.svg | Apache-2.0 | no | 2026-12-09 |
+| assets/icons/notifications.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/notifications/materialsymbolsoutlined/notifications_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/notifications_off.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/notifications_off/materialsymbolsoutlined/notifications_off_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/add.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/add/materialsymbolsoutlined/add_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/remove.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/remove/materialsymbolsoutlined/remove_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/edit.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/edit/materialsymbolsoutlined/edit_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/delete.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/delete/materialsymbolsoutlined/delete_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/play_arrow.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/play_arrow/materialsymbolsoutlined/play_arrow_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/upload_file.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/upload_file/materialsymbolsoutlined/upload_file_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/warning.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/warning/materialsymbolsoutlined/warning_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/volume_up.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/volume_up/materialsymbolsoutlined/volume_up_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/dialogs.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/dialogs/materialsymbolsoutlined/dialogs_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/minimize.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/minimize/materialsymbolsoutlined/minimize_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/close.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/close/materialsymbolsoutlined/close_24px.svg | Apache-2.0 | no | 2026-12-15 |
 | assets/tones/chime.wav | tone | psykoosiossi | https://freesound.org/people/psykoosiossi/sounds/398661/ | CC0-1.0 | no | 2026-12-14 |
 | assets/tones/synth.ogg | tone | bluetshirt | https://freesound.org/people/bluetshirt/sounds/570265/ | CC0-1.0 | no | 2026-12-14 |
 | assets/tones/marimba.wav | tone | joesh2 | https://freesound.org/people/joesh2/sounds/577702/ | CC0-1.0 | no | 2026-12-14 |
@@ -40,4 +53,4 @@ Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution s
 
 ## Planned
 
-- Icons: further Material Symbols SVGs (Apache 2.0) as later changes need them.
+- Icons: further Material Symbols SVGs (Apache 2.0) as later changes need them (change 09 added thirteen, 2026-12-15).

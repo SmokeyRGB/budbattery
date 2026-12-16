@@ -10,7 +10,7 @@ Item {
     // The card is null for a moment when the view loses it; fall back to an empty one.
     readonly property var d: card ? card : ({
         icon: "", headline: "", statusLine: "", hint: "", extraHint: "",
-        percentText: "", level: null, status: "", muted: false, updatedText: ""
+        percentText: "", level: null, status: "", muted: false, updatedText: "", canRemind: false, deviceName: ""
     })
     readonly property bool hasLevel: d.level !== null && d.level !== undefined
 
@@ -39,6 +39,7 @@ Item {
                 objectName: "cardHeadline"
                 anchors.verticalCenter: parent.verticalCenter
                 width: headlineRow.width - headlineIcon.width - headlineRow.spacing
+                    - (remindersButton.visible ? remindersButton.width + headlineRow.spacing : 0)
                 elide: Text.ElideRight
                 text: root.d.headline
                 color: root.d.muted ? Theme.color.disconnected : Theme.color.onSurface
@@ -47,6 +48,17 @@ Item {
                 font.weight: Theme.type.titleMd.weight
                 font.letterSpacing: Theme.type.titleMd.letterSpacing
                 font.features: Theme.type.titleMd.tabular ? { "tnum": 1 } : {}
+            }
+
+            // Whenever a device is tracked, in every card state; no disabled state (change 09).
+            IconButton {
+                id: remindersButton
+                objectName: "remindersButton"
+                visible: root.d.canRemind
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "notifications"
+                Accessible.name: qsTr("Reminders for %1").arg(root.d.deviceName)
+                onClicked: Popup.remind()
             }
         }
 

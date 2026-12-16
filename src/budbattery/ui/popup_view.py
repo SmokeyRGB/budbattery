@@ -37,6 +37,8 @@ class CardView:
     status: str  # tokens.Status value, "" when no level is shown
     muted: bool
     updated_text: str  # S1 only
+    can_remind: bool  # a device is tracked: the card has the Reminders button (change 09)
+    device_name: str  # the tracked device's name (its MAC before it is listed); "" if none
 
 
 @dataclass(frozen=True)
@@ -140,6 +142,8 @@ def _card(snapshot: Snapshot, now: datetime, any_connected: bool) -> CardView:
         "status": "",
         "muted": False,
         "updated_text": "",
+        "can_remind": bool(snapshot.tracked_macs),
+        "device_name": name or next(iter(snapshot.tracked_macs), ""),
     }
 
     def card(icon: str, headline: str, **changes: object) -> CardView:

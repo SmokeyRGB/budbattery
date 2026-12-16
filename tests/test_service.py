@@ -20,6 +20,7 @@ from budbattery.reminders import (
     DeviceReminders,
     FollowUp,
     Rule,
+    RuleEdit,
 )
 from budbattery.service import STALE_AFTER, DeviceService, Snapshot, TrackedState
 
@@ -1606,3 +1607,165 @@ def test_service_does_not_load_qt():
         "assert not any(m.startswith('PySide6') for m in sys.modules)"
     )
     assert subprocess.run([sys.executable, "-I", "-c", code]).returncode == 0
+
+
+# -- edit_rules (change 09, design D2) -----------------------------------------------------------
+
+
+def test_an_added_rule_is_saved_and_in_the_returned_snapshot(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(80)])
+    svc.poll()
+    store.saved.clear()
+    new = Rule(40, TOAST)
+    snap = svc.edit_rules(MAC1, RuleEdit(None, new))
+    assert snap is not None and snap.rules == (*DEFAULT_RULES, new)
+    assert len(store.saved) == 1
+    assert file_reminders(store)[MAC1].rules == (*DEFAULT_RULES, new)
+    assert svc.snapshot == snap and snap.seq > 0
+
+
+def test_an_edit_for_an_untracked_mac_changes_nothing(store, caplog):
+    prepare(store, [MAC1])
+    svc = make(store, [live(80)])
+    svc.poll()
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.edit_rules(MAC2, RuleEdit(None, Rule(40, TONE))) is None
+    assert store.saved == [] and svc.snapshot.rules == DEFAULT_RULES
+    assert "not the tracked device" in caplog.text
+
+
+def test_an_edit_with_nothing_tracked_returns_none(store):
+    prepare(store)
+    svc = make(store, [live(80)])
+    assert svc.edit_rules(MAC1, RuleEdit(None, Rule(40, TONE))) is None
+    assert store.saved == []
+
+
+def test_a_conflicting_edit_raises_and_changes_nothing(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(80)])
+    svc.poll()
+    store.saved.clear()
+    before = svc.snapshot
+    with pytest.raises(ValueError):
+        svc.edit_rules(MAC1, RuleEdit(None, Rule(15, TOAST)))
+    assert store.saved == [] and svc.snapshot == before
+
+
+def _timed_after_remind(store, scans, extra_rules=()):
+    rules = DeviceReminders((*DEFAULT_RULES, *extra_rules))
+    svc, reminder, clock = _timed_service(store, scans, rules)
+    svc.remind_again_after(reminder, 10)
+    return svc, clock
+
+
+def test_removing_the_rule_drops_the_timed_follow_up(store, caplog):
+    svc, clock = _timed_after_remind(store, [live(12, 11), live(12, 12)], (Rule(40, TONE),))
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.edit_rules(MAC1, RuleEdit(15, None)) is not None
+    assert "timed follow-up after 10 min dropped: its rule was removed" in caplog.text
+    clock.now = at(10, 11)
+    assert svc.poll().reminder is None  # the timed follow-up is gone and the 15% rule too
+
+
+def test_adding_another_rule_keeps_the_timed_follow_up(store):
+    svc, clock = _timed_after_remind(store, [live(12, 11)])
+    svc.edit_rules(MAC1, RuleEdit(None, Rule(10, TOAST)))  # below the live 12%: stays armed
+    clock.now = at(10, 11)
+    reminder = svc.poll().reminder
+    assert reminder is not None and reminder.after_min == 10
+
+
+def test_a_level_follow_up_is_dropped_with_its_rule(store, caplog):
+    svc, reminder = _fired_service(store)
+    svc.remind_again(reminder, 7)
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        svc.edit_rules(MAC1, RuleEdit(15, None))
+    assert "follow-up at 7% dropped: its rule was removed" in caplog.text
+    assert file_reminders(store)[MAC1].follow_up is None
+
+
+def test_a_fired_rule_whose_tone_changed_does_not_fire_again(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(14, 0), live(12, 1)])
+    assert svc.poll().reminder is not None
+    svc.edit_rules(MAC1, RuleEdit(15, Rule(15, TONE, "marimba")))
+    assert svc.poll().reminder is None
+    assert file_reminders(store)[MAC1].fired == {15}
+
+
+def test_a_rule_changed_to_a_new_level_fires_at_the_next_poll(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(14, 0), live(12, 1)])
+    assert svc.poll().reminder is not None
+    svc.edit_rules(MAC1, RuleEdit(15, Rule(20, TONE)))
+    reminder = svc.poll().reminder
+    assert reminder is not None and reminder.threshold == 20
+
+
+def test_a_rule_added_above_the_live_level_fires_at_the_next_poll(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(35, 0), live(35, 1)])
+    assert svc.poll().reminder is None
+    svc.edit_rules(MAC1, RuleEdit(None, Rule(40, frozenset({Action.DIALOG}))))
+    reminder = svc.poll().reminder
+    assert reminder is not None and reminder.threshold == 40
+
+
+def test_snapshot_rules_before_the_first_scan(store):
+    prep_reminders(store, [MAC1], {MAC1: DeviceReminders((Rule(30, TOAST),))})
+    assert make(store, [live(80)]).snapshot.rules == (Rule(30, TOAST),)
+    prepare(store, [MAC1])
+    assert make(store, [live(80)]).snapshot.rules == DEFAULT_RULES
+
+
+def test_snapshot_rules_with_nothing_tracked_is_empty(store):
+    prepare(store)
+    svc = make(store, [live(80)])
+    assert svc.snapshot.rules == () and svc.poll().rules == ()
+
+
+def test_snapshot_rules_for_a_device_without_an_entry_is_the_default(store):
+    prepare(store, [MAC1])
+    svc = make(store, [live(80)])
+    assert svc.poll().rules == DEFAULT_RULES
+
+
+# -- remind again needs its rule (change 09, spec reminder-rules) -------------------------------
+
+
+def test_remind_again_is_refused_after_its_rule_was_deleted(store, caplog):
+    svc, reminder = _fired_service(store)
+    svc.edit_rules(MAC1, RuleEdit(15, None))
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.remind_again(reminder, 10) is False
+    assert store.saved == [] and file_reminders(store)[MAC1].follow_up is None
+    assert any("the 15% rule no longer exists" in r.getMessage() for r in caplog.records)
+
+
+def test_remind_again_after_is_refused_after_its_rule_moved(store, caplog):
+    svc, reminder, clock = _timed_service(store, [live(14, 20)])
+    svc.edit_rules(MAC1, RuleEdit(15, Rule(20, TONE)))
+    store.saved.clear()
+    with caplog.at_level(logging.INFO, logger="budbattery.service"):
+        assert svc.remind_again_after(reminder, 5) is None
+    assert store.saved == []
+    assert any("the 15% rule no longer exists" in r.getMessage() for r in caplog.records)
+    clock.now = at(10, 30)
+    fired = svc.poll().reminder
+    assert fired is None or fired.after_min is None
+
+
+def test_a_follow_up_reminder_can_remind_again_while_its_rule_exists(store):
+    svc, reminder = _fired_service(store, 15, extra=[live(7, 1)])
+    svc.remind_again(reminder, 7)
+    follow = svc.poll().reminder
+    assert follow is not None and follow.follow_up
+    assert svc.remind_again(follow, 3) is True
+    assert svc.remind_again_after(follow, 5) is not None
+    svc.edit_rules(MAC1, RuleEdit(15, None))
+    assert svc.remind_again(follow, 3) is False
+    assert svc.remind_again_after(follow, 5) is None
