@@ -89,7 +89,7 @@ When the watcher cannot subscribe, the app SHALL keep polling once at start and 
 - **THEN** polls run every 30 seconds and the tooltip carries no error mark because of it
 
 ### Requirement: UI never waits for a scan or a save
-Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each new snapshot as a notification and SHALL NOT wait on the service's lock to read one. This SHALL include both "Remind again" answers (capability `reminder-handlers`).
+Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each new snapshot as a notification and SHALL NOT wait on the service's lock to read one. This SHALL include both "Remind again" answers (capability `reminder-handlers`), rule edits (capability `reminder-settings`), and the copy and deletion of an uploaded tone (capability `custom-tones`).
 
 #### Scenario: Slow backend
 - **WHEN** a scan takes 5 seconds
@@ -98,6 +98,14 @@ Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each
 #### Scenario: Remind again during a slow save
 - **WHEN** a config save takes 2 seconds and the user chooses the "5%" choice of "Remind again" during it
 - **THEN** the dialog closes at once, and the follow-up is saved after that save
+
+#### Scenario: Rule edit during a slow scan
+- **WHEN** a scan takes 5 seconds and the user deletes a rule during it
+- **THEN** the Reminders window stays responsive, and the list shows the rule removed once the change is saved
+
+#### Scenario: Slow tone copy
+- **WHEN** copying an uploaded tone takes 3 seconds
+- **THEN** the Reminders window stays responsive and shows "Copying …" for the tone
 
 ### Requirement: Unexpected poll failures do not stop the app
 An exception during a poll that is not a backend error SHALL be logged with its traceback. The app SHALL keep the current icon, mark the tooltip as not updating in the same way as a backend error (" · can't update"; before the first result, "budbattery — can't read Bluetooth devices"), and poll again at the next tick. The next successful poll SHALL remove the mark (owner, 2026-12-10, code review).
