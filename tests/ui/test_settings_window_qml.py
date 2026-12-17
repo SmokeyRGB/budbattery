@@ -14,6 +14,7 @@ from PySide6.QtTest import QTest
 
 from budbattery.autostart import RUN_KEY, VALUE_NAME, Autostart
 from budbattery.config import Settings
+from budbattery.ui import settings_window
 from budbattery.ui.settings_window import SettingsWindowController
 from budbattery.ui.theme import Theme, register_fonts, register_theme
 
@@ -131,6 +132,7 @@ def _clean(env):
     env.controller.setAutostart(False)
     env.controller.chooseAppearance("system")
     env.controller.choosePollInterval(30)
+    env.controller._set_licences_note("")
     env.intervals.clear()
     env.appearances.clear()
     env.window.setProperty("maxHeight", 10000)
@@ -299,6 +301,7 @@ def test_the_tab_order(env):
         "segment",
         "segment",
         "segment",
+        "licencesLink",
     ]
 
 
@@ -306,7 +309,7 @@ def test_real_tab_presses_walk_the_same_order(env):
     env.activate()
     env.one("minimizeButton").forceActiveFocus(Qt.FocusReason.TabFocusReason)
     walked = []
-    for _ in range(8):
+    for _ in range(9):
         QTest.keyClick(env.window, Qt.Key.Key_Tab)
         QTest.qWait(10)
         walked.append(env.window.activeFocusItem().objectName())
@@ -319,6 +322,7 @@ def test_real_tab_presses_walk_the_same_order(env):
         "segment",
         "segment",
         "segment",
+        "licencesLink",
     ]
 
 
@@ -376,4 +380,74 @@ def test_every_user_visible_string_in_the_source_is_translated():
     ).read_text(encoding="utf-8")
     literal = re.findall(r"\b(?:text|label|hint|heading|title|Accessible\.name):\s*\"", source)
     assert literal == []
-    assert source.count("qsTr(") == 14
+    assert source.count("qsTr(") == 16
+
+
+FFMPEG = "This software uses libraries from the FFmpeg project under the LGPLv2.1."
+
+
+@pytest.fixture
+def opener(monkeypatch, tmp_path):
+    notices = tmp_path / "THIRD-PARTY-NOTICES.txt"
+    notices.write_text("synthetic notices", encoding="utf-8")
+    monkeypatch.setattr(settings_window, "notices_file", lambda: notices)
+    calls = []
+    monkeypatch.setattr(
+        settings_window, "open_in_default_program", lambda path: calls.append(path) or True
+    )
+    return calls
+
+
+def test_the_ffmpeg_sentence_is_shown_below_the_groups(env):
+    note = env.one("ffmpegNote")
+    assert note.property("text") == FFMPEG
+    appearance = env.one("groupAppearance")
+    assert (
+        note.mapToScene(QPointF(0, 0)).y()
+        >= appearance.mapToScene(QPointF(0, appearance.height())).y()
+    )
+
+
+def test_the_licences_link_is_the_last_tab_stop_after_the_last_theme_segment(env):
+    link = env.one("licencesLink")
+    assert link.activeFocusOnTab()
+    order = env.tab_order()
+    assert order[-1] == "licencesLink" and order[-2] == "segment"
+    assert order.count("licencesLink") == 1
+    ffmpeg = env.one("ffmpegNote")
+    assert link.mapToScene(QPointF(0, 0)).y() >= ffmpeg.mapToScene(QPointF(0, ffmpeg.height())).y()
+
+
+def test_the_licences_link_is_a_link_with_its_text_as_name(env):
+    interface = QAccessible.queryAccessibleInterface(env.one("licencesLink"))
+    assert interface is not None
+    assert interface.role() == QAccessible.Role.Link
+    assert interface.text(QAccessible.Text.Name) == "Third-party licences"
+
+
+def test_enter_and_space_on_the_link_open_the_notices(env, opener):
+    env.activate()
+    env.one("licencesLink").forceActiveFocus(Qt.FocusReason.TabFocusReason)
+    QTest.keyClick(env.window, Qt.Key.Key_Return)
+    QTest.keyClick(env.window, Qt.Key.Key_Space)
+    QTest.qWait(30)
+    assert len(opener) == 2 and opener[0] == opener[1] == settings_window.notices_file()
+
+
+def test_a_click_on_the_link_opens_the_notices(env, opener):
+    env.click(env.one("licencesLink"))
+    assert opener == [settings_window.notices_file()]
+
+
+def test_the_licences_note_shows_only_with_text(env, monkeypatch, tmp_path):
+    note = env.window.findChild(QQuickItem, "licencesNote")
+    assert not note.isVisible()
+    monkeypatch.setattr(settings_window, "notices_file", lambda: tmp_path / "missing.txt")
+    env.controller.openLicences()
+    QTest.qWait(30)
+    assert note.isVisible()
+    assert note.property("text") == "The licence file could not be opened."
+    assert note.property("color").name().upper() == env.theme.property("color")["error"].upper()
+    env.controller._set_licences_note("")
+    QTest.qWait(30)
+    assert not note.isVisible()

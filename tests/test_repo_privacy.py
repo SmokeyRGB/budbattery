@@ -5,6 +5,7 @@ always run. The name check reads a local, git-ignored deny list (``.privacy-deny
 term per line) so the real names never appear in the repo; without that file it is skipped.
 """
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -78,6 +79,12 @@ def test_only_synthetic_macs_appear_in_repo_files():
     assert _scan(check) == []
 
 
+# Third-party licence texts that ship with the packaged app (change 11). They carry upstream
+# authors' addresses in their copyright lines, which must stay verbatim. Only the email check
+# skips them; MACs, local paths and denylisted names are still checked there.
+THIRD_PARTY_LICENCES = ROOT / "packaging" / "licenses"
+
+
 def test_no_email_addresses_or_local_user_paths():
     def check(line):
         for m in EMAIL.finditer(line):
@@ -86,7 +93,33 @@ def test_no_email_addresses_or_local_user_paths():
         if LOCAL_PATH.search(line):
             yield "local user or project path"
 
-    assert _scan(check) == []
+    licences = f"{THIRD_PARTY_LICENCES.relative_to(ROOT)}{os.sep}"
+    hits = [
+        h for h in _scan(check) if not (h.startswith(licences) and h.endswith(": email address"))
+    ]
+    assert hits == []
+
+
+def _public_repo_urls() -> list[str]:
+    """The project's own public repository URL (README clone step; owner, 2026-12-17).
+
+    Read from `origin`, so the login in it never appears as a literal here. Credentials are
+    stripped; both the `.git` and the bare form are allowed."""
+    try:
+        url = (
+            subprocess.run(
+                ["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, check=True
+            )
+            .stdout.decode("utf-8")
+            .strip()
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    url = re.sub(r"//[^@/]*@", "//", url)
+    if not url.startswith("https://"):
+        return []
+    bare = url.removesuffix(".git")
+    return [bare + ".git", bare]
 
 
 def test_no_denylisted_names():
@@ -98,7 +131,11 @@ def test_no_denylisted_names():
         "|".join(rf"(?<![0-9A-Za-z]){re.escape(t)}(?![0-9A-Za-z])" for t in terms), re.IGNORECASE
     )
 
+    allowed = _public_repo_urls()
+
     def check(line):
+        for url in allowed:
+            line = line.replace(url, "")
         if pattern.search(line):
             yield "denylisted term (not shown)"
 

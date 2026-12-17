@@ -71,7 +71,7 @@ src/budbattery/
   service.py         # state, tracked set, S1–S8 snapshots (Qt-free; timer/thread/signals are in `poller.py`)
   reminders.py       # pure rule logic (no Qt)
   storage.py         # SQLite history (non-MVP)
-  ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py
+  ui/ tokens.py theme.py app_icon.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py
      reminder_actions.py tones.py reminder_dialog.py (change 08)
      reminders_window.py custom_tones.py (change 09)
      framed_window.py settings_window.py (change 10; the app-drawn frame shared by both windows)
@@ -79,7 +79,8 @@ src/budbattery/
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 spikes/                # not shipped (e.g. device_events/)
-tools/                 # not shipped (tray icon render sheet and demo)
+tools/                 # not shipped (tray icon render sheet and demo; build.py and render_app_icon.py, change 11)
+packaging/             # budbattery.spec (PyInstaller), licenses/ and THIRD-PARTY-NOTICES.txt that ship with the build (change 11)
 ```
 
 ## UI toolkit (decided)
@@ -88,6 +89,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 - **Qt Widgets only for** `QSystemTrayIcon`, its menu, and the `QPainter` tray icon rendering.
 - Change 00 must include a spike on Windows 10 before committing: frameless transparent popup with self-drawn rounded corners and shadow, positioned near the taskbar, containing the hero card and a toggle. If the spike fails, fall back to Widgets and record why.
 - Tabular numerals (`tnum`) and bundled fonts work with PySide6 6.12.1 (verified in change 00): `font.features: { "tnum": 1 }` gives `11%` and `88%` equal widths. Two families ship (Plus Jakarta Sans, Instrument Sans); Segoe UI comes from Windows. The popup must hide only after its content has faded to transparent, or the next open flickers (change 00 spike).
+- Qt Quick Controls use the Basic style everywhere: `ui/theme.py` `pin_controls_style()` runs in `app.run()` before any QML (change 11, ADR 0029). Without it Qt picks "Windows" on Windows 10 and "FluentWinUI3" on Windows 11, and the packaged app ships only Basic.
 
 ## Backend facts and decisions
 
@@ -149,7 +151,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 ## Tooling and conventions
 
 - Dependencies: `PySide6-Essentials` and `PySide6-Addons` (same version; only QtMultimedia is imported from Addons, for tone playback, ADR 0026).
-- Python with `uv`; lint/format `ruff`; tests `pytest`. Packaging: PyInstaller (`--onefile --noconsole`) or Nuitka.
+- Python with `uv`; lint/format `ruff`; tests `pytest`. Packaging (change 11, ADR 0029): PyInstaller, one folder (not `--onefile`), no console, unsigned, distributed as a zip: `uv run --group build python tools/build.py` writes `dist/budbattery/` and `dist/budbattery-<version>-win64.zip`. The spec bundles only the Qt modules, QML modules and plugins on its allowlists; a new Qt import needs an allowlist entry and a licence-inventory review. The build fails when the bundled PySide6 version differs from `packaging/THIRD-PARTY-NOTICES.txt`. The Settings window carries FFmpeg's LGPL sentence and the "Third-party licences" link (FFmpeg's checklist).
 - Backend, service and reminder logic must be testable without Qt and without hardware (use `fake.py`).
 - Device names and MACs in tests, fixtures, docs and mocks are synthetic. Real MACs from the owner's machine never go into the repo. No personal names, emails or local paths either: the repo says "the owner". `tests/test_repo_privacy.py` enforces this; its name check reads a local, git-ignored `.privacy-denylist.txt` (one term per line), so create that file on a fresh clone.
 - Hardware-dependent checks are manual steps for the owner unless they run them.

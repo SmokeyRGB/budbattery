@@ -41,7 +41,7 @@ After the first run of gate 3.3 the owner added two decisions: a source run star
 - Copying the frame into the Settings window: the same 330 lines twice, and review fixes would have to be made twice.
 
 ## Consequences
-- When the repo or the venv moves, the stored command silently fails at sign-in and the toggle still shows on (D6). Accepted for a development setup; change 11 decides what an installed copy does.
+- When the repo or the venv moves, the stored command silently fails at sign-in and the toggle still shows on (D6). Accepted for a development setup; change 11 decides what an installed copy does. Change 11 kept D6 for the packaged app and documents it in the README ([0029](0029-packaging.md)).
 - Existing `config.json` files have no `settings` object; they load with the defaults and the first save adds it.
 - Registry calls run on the UI thread: each is one or two local `HKCU` operations.
 

@@ -181,6 +181,22 @@ def _theme_factory(_engine: QQmlEngine) -> Theme:
     return theme
 
 
+CONTROLS_STYLE = "Basic"
+
+
+def pin_controls_style() -> None:
+    """Use the Basic Qt Quick Controls style on every Windows version (change 11, design D13).
+
+    Without it Qt picks "Windows" on Windows 10 and "FluentWinUI3" on Windows 11 for an unstyled
+    `import QtQuick.Controls`, so the two would differ, and the packaged app ships only Basic.
+    Must run before the first QML engine loads a control. Qt allows the style to be set only
+    once per process, so a second call (tests run the app more than once) does nothing."""
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    if QQuickStyle.name() != CONTROLS_STYLE:
+        QQuickStyle.setStyle(CONTROLS_STYLE)
+
+
 def register_theme(theme: Theme) -> None:
     """Expose `theme` to QML as `import Budbattery 1.0` -> `Theme`.
 

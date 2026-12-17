@@ -133,3 +133,13 @@ def test_sizes_and_shadow_colour_reach_qml_with_camel_case_keys(qapp):
         for k in tokens.SIZES
     }
     assert theme.shadowColor == tokens.SHADOW_COLOUR
+
+
+def test_pin_controls_style_selects_basic(qapp):
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    from budbattery.ui.theme import CONTROLS_STYLE, pin_controls_style
+
+    pin_controls_style()
+    assert CONTROLS_STYLE == "Basic"
+    assert QQuickStyle.name() == "Basic"

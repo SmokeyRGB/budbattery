@@ -1,6 +1,6 @@
 [project]
 name = "budbattery"
-version = "0.0.0"
+version = "0.1.0"
 description = "Bluetooth headphone battery tracker for the Windows tray"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,6 +14,9 @@ requires = ["uv_build>=0.10,<0.11"]
 build-backend = "uv_build"
 
 [dependency-groups]
+build = [
+    "pyinstaller>=6.22.3",
+]
 dev = ["ruff", "pytest", "pyyaml"]
 # Spike only (change 01): WinRT connection-status probe. Not a runtime dependency.
 spike = [

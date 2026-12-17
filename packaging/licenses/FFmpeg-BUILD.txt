@@ -1,0 +1,53 @@
+FFmpeg in budbattery: version, source and build configuration
+==============================================================
+
+This software uses libraries from the FFmpeg project under the LGPLv2.1.
+
+Libraries bundled (folder _internal\PySide6\)
+  avcodec-63.dll, avformat-63.dll, avutil-61.dll, swresample-7.dll, swscale-10.dll
+  Version: FFmpeg 9.0.2 (Qt 6.12.1 documents "FFmpeg, version 9.0.2" for Qt Multimedia).
+  Licence: LGPL version 2.1 or later. Each of the five DLLs carries the string
+  "lib<name> license: LGPL version 2.1 or later" in its binary. No GPL or nonfree
+  component is enabled (see the configuration below: no --enable-gpl, --enable-version3 or
+  --enable-nonfree).
+  Licence texts: licenses/LGPL-2.1.txt (FFmpeg's own COPYING.LGPLv2.1 of release n9.0.2) and
+  licenses/FFmpeg-licences.txt (the licence page Qt publishes for its FFmpeg copy).
+
+These DLLs are not built by budbattery. They are the files that Qt ships inside the
+PySide6-Addons 6.12.1 wheel (PySide6\*.dll), copied unchanged.
+
+Source code
+  FFmpeg 9.0.2 release archives:
+    https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+    https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.gz
+  (Qt's build script checks the .tar.gz against SHA-1 40c70cddcdc2e32b1b0fad2c85915c9145532452.)
+  Qt's copy of FFmpeg sources and patches: qtmultimedia/src/3rdparty/ffmpeg in the Qt 6.12.1 source,
+    https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz
+
+How the bundled FFmpeg was configured
+  The configure line is stored inside each of the five DLLs (FFmpeg's "configuration" string).
+  Read from avutil-61.dll, avcodec-63.dll, avformat-63.dll, swresample-7.dll and swscale-10.dll
+  of this build, identical in all five:
+
+    --prefix=/c/FFmpeg-n9.0.2/build/msvc/installed --disable-programs --disable-doc
+    --disable-debug --enable-network --disable-lzma --enable-pic --disable-vulkan
+    --disable-v4l2-m2m --disable-decoder=truemotion1 --disable-avdevice --disable-avfilter
+    --enable-zlib --extra-cflags=-I/c/zlib-1.3.1/build/amd64
+    --extra-ldflags='-LIBPATH:/c/zlib-1.3.1/build/amd64' --toolchain=msvc --enable-shared
+    --disable-static
+
+  It matches Qt's published build scripts for the v6.12.1 tag of the Qt super repository:
+    https://raw.githubusercontent.com/qt/qt5/v6.12.1/coin/provisioning/common/shared/ffmpeg_config_options.txt
+      (--disable-programs --disable-doc --disable-debug --enable-network --disable-lzma
+       --enable-pic --disable-vulkan --disable-v4l2-m2m --disable-decoder=truemotion1
+       --disable-avdevice --disable-avfilter)
+    https://raw.githubusercontent.com/qt/qt5/v6.12.1/coin/provisioning/common/windows/install-ffmpeg-msvc.ps1
+      (adds --enable-zlib, the zlib include and library paths and, for Visual Studio older
+       than 2022, -d2SSAOptimizer-)
+    https://raw.githubusercontent.com/qt/qt5/v6.12.1/coin/provisioning/common/windows/install-ffmpeg-common.ps1
+      (FFmpeg 9.0.2 download, and --toolchain=msvc, --enable-shared --disable-static, then "make install")
+  The Qt build scripts are in the Qt git repository at
+    https://code.qt.io/cgit/qt/qt5.git/tree/coin/provisioning?h=v6.12.1
+  (Qt's attribution page for FFmpeg names that location as the home of the build scripts.)
+
+zlib 1.3.1 is linked into the FFmpeg DLLs (--enable-zlib); its licence is in licenses/Qt-ffmpeg-zlib.txt.
