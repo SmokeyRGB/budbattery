@@ -210,13 +210,25 @@ Window {
                         }
                     }
 
-                    IconButton {
-                        id: refreshButton
+                    Row {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "refresh"
-                        Accessible.name: qsTr("Refresh battery")
-                        onClicked: Popup.refresh()
+                        spacing: Theme.space.gutterXs
+
+                        IconButton {
+                            id: refreshButton
+                            icon: "refresh"
+                            Accessible.name: qsTr("Refresh battery")
+                            onClicked: Popup.refresh()
+                        }
+
+                        IconButton {
+                            id: settingsButton
+                            objectName: "settingsButton"
+                            icon: "settings"
+                            Accessible.name: qsTr("Settings")
+                            onClicked: Popup.settings()
+                        }
                     }
                 }
 

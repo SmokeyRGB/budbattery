@@ -129,7 +129,7 @@ class TrayController(QObject):
     """Owns the `QSystemTrayIcon`: icon, tooltip, menu, clicks; repaints only on change.
 
     `on_open` is called for a left click (toggle), `on_double_click` for the double click that
-    follows it, `on_menu_open` for the menu's "Open budbattery".
+    follows it, `on_menu_open` for the menu's "Open budbattery", `on_settings` for its "Settings".
     """
 
     def __init__(
@@ -143,6 +143,7 @@ class TrayController(QObject):
         presence_reader: Callable[[], bool] | None = None,
         on_open: Callable[[], None] | None = None,
         on_menu_open: Callable[[], None] | None = None,
+        on_settings: Callable[[], None] | None = None,
         on_double_click: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
@@ -165,7 +166,12 @@ class TrayController(QObject):
         self._reshow_ticks = 0
         self._reshow_seen_missing = False
         self._tray.activated.connect(self._on_activated)
-        self._menu = TrayMenu(on_menu_open or (lambda: None), quit_callback, light=self._light)
+        self._menu = TrayMenu(
+            on_menu_open or (lambda: None),
+            on_settings or (lambda: None),
+            quit_callback,
+            light=self._light,
+        )
         self._tray.setContextMenu(self._menu)
 
         self._screen = None

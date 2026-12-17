@@ -38,6 +38,8 @@ Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution s
 | assets/icons/dialogs.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/dialogs/materialsymbolsoutlined/dialogs_24px.svg | Apache-2.0 | no | 2026-12-15 |
 | assets/icons/minimize.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/minimize/materialsymbolsoutlined/minimize_24px.svg | Apache-2.0 | no | 2026-12-15 |
 | assets/icons/close.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/close/materialsymbolsoutlined/close_24px.svg | Apache-2.0 | no | 2026-12-15 |
+| assets/icons/open_in_new.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/open_in_new/materialsymbolsoutlined/open_in_new_24px.svg | Apache-2.0 | no | 2026-12-16 |
+| assets/icons/power_settings_new.svg | icon | Google | https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/power_settings_new/materialsymbolsoutlined/power_settings_new_24px.svg | Apache-2.0 | no | 2026-12-16 |
 | assets/tones/chime.wav | tone | psykoosiossi | https://freesound.org/people/psykoosiossi/sounds/398661/ | CC0-1.0 | no | 2026-12-14 |
 | assets/tones/synth.ogg | tone | bluetshirt | https://freesound.org/people/bluetshirt/sounds/570265/ | CC0-1.0 | no | 2026-12-14 |
 | assets/tones/marimba.wav | tone | joesh2 | https://freesound.org/people/joesh2/sounds/577702/ | CC0-1.0 | no | 2026-12-14 |
@@ -53,4 +55,4 @@ Accepted: CC0/public domain, OFL, Apache 2.0, MIT; CC-BY only with attribution s
 
 ## Planned
 
-- Icons: further Material Symbols SVGs (Apache 2.0) as later changes need them (change 09 added thirteen, 2026-12-15).
+- Icons: further Material Symbols SVGs (Apache 2.0) as later changes need them (change 09 added thirteen, 2026-12-15; change 10 added `open_in_new` and `power_settings_new`, 2026-12-16).

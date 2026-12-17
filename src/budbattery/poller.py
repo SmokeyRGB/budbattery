@@ -34,6 +34,7 @@ from time import monotonic
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
+from budbattery.config import Settings
 from budbattery.service import DeviceService
 
 log = logging.getLogger(__name__)
@@ -221,6 +222,28 @@ class Poller(QObject):
             return
         if snapshot is not None and not self._stopped.is_set():
             self._result.emit(snapshot)
+
+    def set_interval(self, ms: int) -> None:
+        """Change the poll interval (UI thread). A running timer restarts its countdown, so the
+        next tick comes one new interval from now; no poll starts, and the follow-up schedule
+        is untouched (change 10, D3)."""
+        if self._timer.isActive():
+            self._timer.start(ms)
+        else:
+            self._timer.setInterval(ms)
+
+    @Slot(object)
+    def save_settings(self, settings: Settings) -> None:
+        """Save the app-wide settings on the worker chain (change 10, D2)."""
+        if self._stopped.is_set():
+            return
+        self._run_serial("save-settings", lambda: self._save_settings_work(settings))
+
+    def _save_settings_work(self, settings: Settings) -> None:
+        try:
+            self._service.set_settings(settings)
+        except Exception:
+            log.exception("saving the settings failed")
 
     @Slot(object)
     def _on_due_set(self, due: datetime) -> None:

@@ -15,17 +15,15 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-import shiboken6
-from PySide6.QtCore import Property, QCoreApplication, QObject, QRect, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
+from PySide6.QtQml import QQmlEngine
 
 from budbattery.reminders import Action, Rule, RuleEdit
 from budbattery.service import Snapshot
 from budbattery.ui import tokens
 from budbattery.ui.custom_tones import ToneUploader, rejection_text
+from budbattery.ui.framed_window import FramedWindowController
 from budbattery.ui.text import fill
-from budbattery.ui.theme import assets_dir
 from budbattery.ui.tones import (
     CUSTOM_PREFIX,
     DEFAULT_TONE,
@@ -111,12 +109,15 @@ def _effective(tone: str | None) -> str:
     return tone if tone is not None else DEFAULT_TONE
 
 
-class RemindersWindowController(QObject):
+class RemindersWindowController(FramedWindowController):
     """Owns the Reminders window and the state of its one rule editor.
 
     `engine` is the app's QML engine, or a zero-argument callable that returns it. The window is
-    created on the first `open`. `uploader` defaults to a `ToneUploader` for `custom_dir`.
+    created on the first `open` (the frame is `FramedWindowController`). `uploader` defaults to a
+    `ToneUploader` for `custom_dir`.
     """
+
+    window_label = "Reminders window"
 
     contentChanged = Signal()
     rowLevelsChanged = Signal()  # only when the set of levels changes, not the row contents
@@ -134,8 +135,7 @@ class RemindersWindowController(QObject):
         uploader: ToneUploader | None = None,
         parent: QObject | None = None,
     ) -> None:
-        super().__init__(parent)
-        self._engine = engine
+        super().__init__(engine, parent)
         self._player = player
         self._custom_dir = custom_dir
         self._uploader = uploader if uploader is not None else ToneUploader(custom_dir, parent=self)
@@ -144,10 +144,6 @@ class RemindersWindowController(QObject):
         self._uploader.rejected.connect(self._on_upload_rejected)
         self._uploader.deleted.connect(self._on_tone_deleted)
         self._uploader.deleteFailed.connect(self._on_delete_failed)
-        self._window: QObject | None = None
-        self._component: QQmlComponent | None = None
-        self._closed = False
-        self._centred = False
         self._snapshot: Snapshot | None = None
         self._mac: str | None = None
         self._name = ""
@@ -308,52 +304,30 @@ class RemindersWindowController(QObject):
 
     # --- slots for QML ---
 
+    def _qml_file(self) -> Path:
+        return QML_FILE
+
     @Slot()
     def open(self) -> None:
         if self._mac is None:
             log.debug("the Reminders window is not opened: nothing is tracked")
             return
-        window = self._ensure_window()
-        if window is None:
-            return
-        if not window.isVisible():
-            self._update_max_height(window)
-        window.show()
-        if not self._centred:
-            self._centred = True
-            self._centre(window)
-        self._keep_on_screen(window)
-        window.raise_()
-        window.requestActivate()
+        super().open()
 
     def close(self) -> None:
-        """Shutdown: hide the window and delete it, emitting nothing. `open` does nothing after."""
-        self._closed = True
-        window, self._window = self._window, None
         self._editing = None
-        if window is not None and shiboken6.isValid(window):
-            window.hide()
-            shiboken6.delete(window)
-        # release the engine and the component: nothing may keep the app's QML engine alive
-        self._component = None
-        self._engine = None
-
-    # --- the frame of the window (design D10): Windows moves it ---
-
-    def _call_window(self, method: str, *args: Any) -> None:
-        window = self._window
-        if window is None or not shiboken6.isValid(window):
-            return
-        if getattr(window, method)(*args) is False:
-            log.debug("the window system refused %s", method)
+        super().close()
 
     @Slot()
-    def startMove(self) -> None:  # noqa: N802 (QML name)
-        self._call_window("startSystemMove")
+    def escape(self) -> None:
+        """Esc closes the open editor first, then the window."""
+        if self._editing is not None:
+            self.cancelEdit()
+        else:
+            super().escape()
 
-    @Slot()
-    def minimize(self) -> None:
-        self._call_window("showMinimized")
+    def _on_hidden(self) -> None:
+        self._close_editor()  # a hidden window reopens without a stale editor
 
     @Slot()
     def addRule(self) -> None:  # noqa: N802 (QML name)
@@ -592,94 +566,3 @@ class RemindersWindowController(QObject):
                 }
             )
         return entries
-
-    def _work_area(self, window: QObject) -> QRect | None:
-        """The work area of the screen the window is on; the primary screen before its first
-        show, when the window has no position yet."""
-        screen = window.screen() if self._centred else None
-        screen = screen or QGuiApplication.primaryScreen()
-        return screen.availableGeometry() if screen is not None else None
-
-    def _update_max_height(self, window: QObject) -> None:
-        area = self._work_area(window)
-        if area is not None:
-            window.setProperty("maxHeight", area.height())
-
-    def _keep_on_screen(self, window: QObject) -> None:
-        """Move a window whose bottom passes the work area up, never above the work area top
-        (spec "Growing near the bottom of the screen")."""
-        if not window.isVisible():
-            return
-        area = self._work_area(window)
-        if area is None:
-            return
-        bottom = area.y() + area.height()
-        before = (window.y(), window.height())
-        if window.y() + window.height() > bottom:
-            window.setPosition(window.x(), max(area.y(), bottom - window.height()))
-        screen = window.screen()
-        log.debug(
-            "reminders window: y=%d height=%d -> y=%d; work area %s on %s (dpr %s)",
-            *before,
-            window.y(),
-            area,
-            screen.name() if screen is not None else None,
-            screen.devicePixelRatio() if screen is not None else None,
-        )
-
-    def _on_height_changed(self) -> None:
-        """The height follows the content: keep the bottom inside the work area."""
-        window = self._window
-        if window is not None and shiboken6.isValid(window):
-            self._keep_on_screen(window)
-
-    def _on_screen_changed(self) -> None:
-        """Dragged to another screen: its work area sets the height limit."""
-        window = self._window
-        if window is not None and shiboken6.isValid(window) and window.isVisible():
-            self._update_max_height(window)
-            self._keep_on_screen(window)
-
-    def _centre(self, window: QObject) -> None:
-        area = self._work_area(window)
-        if area is None:
-            return
-        window.setPosition(
-            area.x() + (area.width() - window.width()) // 2,
-            area.y() + max(0, (area.height() - window.height()) // 2),
-        )
-
-    @property
-    def window(self) -> QObject | None:
-        return self._window
-
-    def _ensure_window(self) -> QObject | None:
-        if self._closed:
-            return None
-        if self._window is not None:
-            return self._window
-        engine = self._engine() if callable(self._engine) else self._engine
-        if engine is None:
-            log.error("the QML engine is gone; the Reminders window is unavailable")
-            return None
-        context = engine.rootContext()
-        if context.contextProperty("assetsUrl") is None:  # the popup sets it too
-            context.setContextProperty("assetsUrl", QUrl.fromLocalFile(str(assets_dir())))
-        component = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_FILE)))
-        window = component.createWithInitialProperties({"controller": self})
-        if window is None:
-            for error in component.errors():
-                log.error("RemindersWindow.qml: %s", error.toString())
-            log.error("RemindersWindow.qml failed to load; the Reminders window is unavailable")
-            return None
-        self._component = component  # the window's context lives as long as the component
-        self._window = window
-        window.visibleChanged.connect(self._on_visible_changed)
-        window.heightChanged.connect(self._on_height_changed)
-        window.screenChanged.connect(self._on_screen_changed)
-        return window
-
-    def _on_visible_changed(self) -> None:
-        window = self._window
-        if window is not None and not window.isVisible():
-            self._close_editor()  # a hidden window reopens without a stale editor

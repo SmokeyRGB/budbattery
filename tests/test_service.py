@@ -13,7 +13,7 @@ import pytest
 
 from budbattery.backend.base import BackendError, Reading, Scan
 from budbattery.backend.fake import FakeBackend
-from budbattery.config import Config, ConfigStore, LastSeen
+from budbattery.config import Config, ConfigStore, LastSeen, Settings
 from budbattery.reminders import (
     DEFAULT_RULES,
     Action,
@@ -1769,3 +1769,53 @@ def test_a_follow_up_reminder_can_remind_again_while_its_rule_exists(store):
     svc.edit_rules(MAC1, RuleEdit(15, None))
     assert svc.remind_again(follow, 3) is False
     assert svc.remind_again_after(follow, 5) is None
+
+
+# --- change 10: app-wide settings -----------------------------------------------------------
+
+
+def test_the_loaded_settings_are_returned(store):
+    store.save(Config(settings=Settings(60, "dark")))
+    assert make(store, [one(MAC1, 70, True, at(10))]).settings == Settings(60, "dark")
+
+
+def test_set_settings_saves_once_and_keeps_the_rest(store):
+    rules = (Rule(30, frozenset({Action.TONE}), None),)
+    record = LastSeen("Example Buds", 80, at(9))
+    store.save(
+        Config(
+            tracked=(MAC1,),
+            last_seen={MAC1: record},
+            reminders={MAC1: DeviceReminders(rules)},
+        )
+    )
+    store.saved.clear()
+    svc = make(store, [one(MAC1, 80, False, at(10))])
+    svc.set_settings(Settings(15, "light"))
+    assert len(store.saved) == 1
+    assert svc.settings == Settings(15, "light")
+    loaded = store.load()
+    assert loaded.settings == Settings(15, "light")
+    assert loaded.tracked == (MAC1,)
+    assert loaded.last_seen[MAC1] == record
+    assert loaded.reminders[MAC1].rules == rules
+
+
+def test_the_same_settings_save_nothing(store):
+    svc = make(store, [one(MAC1, 70, True, at(10))])
+    svc.set_settings(Settings())
+    svc.set_settings(Settings(30, "system"))
+    assert store.saved == []
+
+
+def test_a_failing_settings_save_is_logged_and_the_value_stays(store, monkeypatch, caplog):
+    def failing(self, config):
+        logging.getLogger("budbattery.config").error("could not save")
+        return False
+
+    monkeypatch.setattr(ConfigStore, "save", failing)
+    svc = make(store, [one(MAC1, 70, True, at(10))])
+    with caplog.at_level(logging.ERROR):
+        svc.set_settings(Settings(60, "dark"))
+    assert svc.settings == Settings(60, "dark")
+    assert any("could not save" in r.getMessage() for r in caplog.records)

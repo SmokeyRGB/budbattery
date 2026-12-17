@@ -9,7 +9,13 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from budbattery import config as config_module
-from budbattery.config import Config, ConfigStore, LastSeen, default_config_path
+from budbattery.config import (
+    Config,
+    ConfigStore,
+    LastSeen,
+    Settings,
+    default_config_path,
+)
 from budbattery.reminders import Action, DeviceReminders, FollowUp, Rule
 
 MAC1 = "02:00:00:00:00:01"
@@ -66,6 +72,7 @@ def test_saved_file_layout(path):
         "last_seen": {
             MAC1: {"name": "Example Buds", "battery": 80, "seen_at": "2026-12-09T09:00:00+00:00"}
         },
+        "settings": {"poll_interval_s": 30, "appearance": "system"},
     }
 
 
@@ -127,11 +134,11 @@ def test_record_with_invalid_mac_is_dropped_and_valid_one_kept(path, caplog):
 
 
 def test_non_list_tracked_and_non_object_last_seen_are_empty_not_damaged(path, caplog):
-    _write(path, {"tracked": "02:00:00:00:00:01", "last_seen": [1], "poll_interval_s": 45})
+    _write(path, {"tracked": "02:00:00:00:00:01", "last_seen": [1], "future_option": 45})
     with caplog.at_level(logging.WARNING, logger="budbattery.config"):
         cfg = ConfigStore(path).load()
     assert cfg.tracked == () and dict(cfg.last_seen) == {}
-    assert cfg.extra == {"poll_interval_s": 45}
+    assert cfg.extra == {"future_option": 45}
     assert len(_warnings(caplog)) == 2
     assert path.exists() and not path.with_name("config.json.bad").exists()
 
@@ -176,13 +183,13 @@ def test_first_save_creates_the_folder(path):
 
 
 def test_foreign_key_survives(path):
-    _write(path, {"tracked": [MAC1], "poll_interval_s": 45, "version": 1})
+    _write(path, {"tracked": [MAC1], "future_option": 45, "version": 1})
     store = ConfigStore(path)
     cfg = store.load()
-    assert cfg.extra == {"poll_interval_s": 45}
+    assert cfg.extra == {"future_option": 45}
     store.save(Config(tracked=(MAC2,), extra=cfg.extra))
     data = json.loads(path.read_text("utf-8"))
-    assert data["poll_interval_s"] == 45 and data["version"] == 1 and data["tracked"] == [MAC2]
+    assert data["future_option"] == 45 and data["version"] == 1 and data["tracked"] == [MAC2]
 
 
 def test_known_keys_in_extra_do_not_override_known_fields(path):
@@ -694,3 +701,92 @@ def test_non_object_reminders_are_empty_not_damaged(path, caplog, raw):
     cfg = _load_reminders(path, raw)
     assert dict(cfg.reminders) == {} and cfg.tracked == (MAC1,)
     assert _warnings(caplog) and not path.with_name(path.name + ".bad").exists()
+
+
+# --- change 10: app-wide settings -----------------------------------------------------------
+
+
+def test_settings_round_trip(path):
+    store = ConfigStore(path)
+    store.save(Config(settings=Settings(60, "dark")))
+    cfg = store.load()
+    assert cfg.settings == Settings(60, "dark")
+    assert cfg.settings.poll_interval_s == 60 and cfg.settings.appearance == "dark"
+
+
+def test_no_settings_object_gives_defaults_without_a_warning(path, caplog):
+    _write(path, {"tracked": [MAC1]})
+    with caplog.at_level(logging.WARNING, logger="budbattery.config"):
+        cfg = ConfigStore(path).load()
+    assert cfg.settings == Settings() == Settings(30, "system")
+    assert _warnings(caplog) == []
+
+
+def test_unsupported_interval_falls_back_and_keeps_the_appearance(path, caplog):
+    _write(path, {"settings": {"poll_interval_s": 45, "appearance": "dark"}})
+    with caplog.at_level(logging.WARNING, logger="budbattery.config"):
+        cfg = ConfigStore(path).load()
+    assert cfg.settings == Settings(30, "dark")
+    assert len(_warnings(caplog)) == 1
+
+
+def test_unknown_appearance_falls_back_and_keeps_the_interval(path, caplog):
+    _write(path, {"settings": {"poll_interval_s": 60, "appearance": "blue"}})
+    with caplog.at_level(logging.WARNING, logger="budbattery.config"):
+        cfg = ConfigStore(path).load()
+    assert cfg.settings == Settings(60, "system")
+    assert len(_warnings(caplog)) == 1
+
+
+def test_settings_that_is_not_an_object_loads_defaults_with_a_warning(path, caplog):
+    _write(path, {"settings": "x"})
+    with caplog.at_level(logging.WARNING, logger="budbattery.config"):
+        cfg = ConfigStore(path).load()
+    assert cfg.settings == Settings()
+    assert len(_warnings(caplog)) == 1
+    assert "settings" not in cfg.extra
+
+
+@pytest.mark.parametrize("value", [True, False, 30.0, "30", None])
+def test_a_non_int_interval_is_invalid(path, caplog, value):
+    _write(path, {"settings": {"poll_interval_s": value}})
+    with caplog.at_level(logging.WARNING, logger="budbattery.config"):
+        cfg = ConfigStore(path).load()
+    assert cfg.settings.poll_interval_s == 30
+    assert len(_warnings(caplog)) == 1
+
+
+def test_an_unknown_settings_field_survives_a_save(path):
+    _write(path, {"settings": {"poll_interval_s": 30, "language": "de"}})
+    store = ConfigStore(path)
+    cfg = store.load()
+    assert cfg.settings.extra == {"language": "de"}
+    store.save(Config(settings=Settings(30, "dark", cfg.settings.extra)))
+    assert json.loads(path.read_text("utf-8"))["settings"] == {
+        "language": "de",
+        "poll_interval_s": 30,
+        "appearance": "dark",
+    }
+
+
+def test_settings_extra_cannot_override_the_known_fields(path):
+    extra = {"poll_interval_s": 99, "appearance": "x"}
+    ConfigStore(path).save(Config(settings=Settings(15, "light", extra)))
+    saved = json.loads(path.read_text("utf-8"))["settings"]
+    assert saved == {"poll_interval_s": 15, "appearance": "light"}
+
+
+def test_a_fresh_config_writes_both_settings_fields(path):
+    ConfigStore(path).save(Config())
+    assert json.loads(path.read_text("utf-8"))["settings"] == {
+        "poll_interval_s": 30,
+        "appearance": "system",
+    }
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"poll_interval_s": 45}, {"poll_interval_s": True}, {"appearance": "blue"}]
+)
+def test_settings_validate_themselves(kwargs):
+    with pytest.raises(ValueError):
+        Settings(**kwargs)

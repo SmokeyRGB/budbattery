@@ -845,7 +845,7 @@ def test_focus_does_not_carry_over_between_opens(env):
     env.controller.open()
     QTest.qWait(450)
     quit_button = _quit_button(env)
-    for _ in range(6):  # Refresh, the subgroup headers, then Quit
+    for _ in range(7):  # Refresh, Settings, the bell, the subgroup headers, then Quit
         QTest.keyClick(env.window, Qt.Key.Key_Tab)
         if quit_button.property("activeFocus"):
             break
@@ -1130,12 +1130,15 @@ def test_a_snapshot_between_pointing_and_clicking_selects_what_is_under_the_poin
     assert requests == [MAC % 4]
 
 
-def test_tab_goes_from_refresh_to_the_bell_then_the_first_row(env):
+def test_tab_goes_from_refresh_to_settings_to_the_bell_then_the_first_row(env):
     from PySide6.QtCore import Qt
 
     _open_s1(env)
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Refresh
     assert _by_icon(env, "refresh").property("activeFocus") is True
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Settings
+    assert _settings_button(env).property("activeFocus") is True
+    assert _settings_button(env).property("mouseFocused") is False
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # the card's Reminders button
     assert _bell(env).property("activeFocus") is True
     assert _bell(env).property("mouseFocused") is False
@@ -1146,7 +1149,7 @@ def test_tab_goes_from_refresh_to_the_bell_then_the_first_row(env):
     assert first.property("mouseFocused") is False
 
 
-def test_tab_goes_from_refresh_to_the_first_row_when_nothing_is_tracked(env):
+def test_tab_goes_from_refresh_to_settings_to_the_first_row_when_nothing_is_tracked(env):
     from PySide6.QtCore import Qt
 
     env.controller.on_snapshot(fixtures()["S3-connected"])
@@ -1154,9 +1157,115 @@ def test_tab_goes_from_refresh_to_the_first_row_when_nothing_is_tracked(env):
     env.controller._ticker.stop()
     QTest.qWait(450)
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Refresh
+    QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Settings
+    assert _settings_button(env).property("activeFocus") is True
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # Connected header
     QTest.keyClick(env.window, Qt.Key.Key_Tab)  # first row
     assert _rows(env)[0].property("activeFocus") is True
+
+
+# --- the header's Settings button (change 10, task 7.1) ---
+
+
+def _settings_buttons(env):
+    return [o for o in env.window.findChildren(QObject) if o.objectName() == "settingsButton"]
+
+
+def _settings_button(env):
+    found = _settings_buttons(env)
+    assert len(found) == 1
+    return found[0]
+
+
+def _footer_text(env):
+    found = [
+        o
+        for o in env.window.findChildren(QObject)
+        if str(o.property("text")).startswith("Polling every")
+    ]
+    assert len(found) == 1
+    return found[0].property("text")
+
+
+@pytest.mark.parametrize(
+    "state",
+    ["none", "S1", "S1-low", "S2", "S3-connected", "S3-nothing", "S4", "S5", "S6", "S7", "S8"],
+)
+def test_the_settings_button_shows_in_every_state(env, state):
+    env.controller.open()
+    if state != "none":  # "none" is the state before the first scan
+        env.controller.on_snapshot(fixtures()[state])
+    QTest.qWait(30)
+    button = _settings_button(env)
+    assert _as_item(button).isVisible(), state
+    assert button.property("icon") == "settings"
+    assert button.property("enabled") is True  # it has no disabled state
+
+
+def test_the_settings_button_sits_right_of_refresh_in_the_header(env):
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(30)
+    refresh = _scene_point(env, _by_icon(env, "refresh"))
+    gear = _scene_point(env, _settings_button(env))
+    assert gear.x() > refresh.x()
+    assert abs(gear.y() - refresh.y()) < 1
+
+
+def test_activating_settings_closes_the_popup_and_emits_once(env):
+    asked = []
+    env.controller.settingsRequested.connect(lambda: asked.append(1))
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(100)
+    QMetaObject.invokeMethod(_settings_button(env), "clicked")
+    assert asked == [1]
+    assert env.controller._closing()  # the popup is fading out
+    QTest.qWait(250)
+    assert not env.controller.is_visible()
+    assert asked == [1]
+    env.controller.settingsRequested.disconnect()
+
+
+def test_the_settings_button_has_the_accessible_name_settings(env):
+    from PySide6.QtGui import QAccessible
+
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(30)
+    QAccessible.setActive(True)
+    interface = QAccessible.queryAccessibleInterface(_settings_button(env))
+    assert interface is not None
+    assert interface.text(QAccessible.Text.Name) == "Settings"
+
+
+def test_set_interval_changes_the_footer_without_reopening(env):
+    env.controller.on_snapshot(fixtures()["S1"])
+    env.controller.open()
+    QTest.qWait(100)
+    assert _footer_text(env) == "Polling every 30 s"
+    changes = []
+    env.controller.viewChanged.connect(lambda: changes.append(1))
+    env.controller.set_interval_s(60)
+    QTest.qWait(30)
+    env.controller.viewChanged.disconnect()
+    assert changes  # the existing view notification carried it
+    assert env.controller.is_visible()  # not reopened
+    assert _footer_text(env) == "Polling every 60 s"
+    env.controller.set_interval_s(30)  # the shared env goes back to its default
+
+
+def test_the_new_interval_is_shown_when_the_popup_opens_later(env):
+    env.controller.set_interval_s(15)
+    env.controller.open()
+    QTest.qWait(100)
+    assert _footer_text(env) == "Polling every 15 s"
+    env.controller.set_interval_s(30)
+
+
+def test_the_settings_strings_are_translatable():
+    source = popup_module.QML_FILE.read_text(encoding="utf-8")
+    assert 'qsTr("Settings")' in source
 
 
 # --- the card's Reminders button (change 09, task 8.1) ---

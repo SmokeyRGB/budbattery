@@ -13,9 +13,10 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from budbattery import app as app_module
 from budbattery import logs
 from budbattery import poller as poller_module
+from budbattery.autostart import Autostart
 from budbattery.backend.base import Reading, Scan
 from budbattery.backend.fake import FakeBackend
-from budbattery.config import Config, ConfigStore
+from budbattery.config import Config, ConfigStore, Settings
 from budbattery.instance import SingleInstance
 from budbattery.reminders import Action, DeviceReminders, Rule, RuleEdit
 from budbattery.service import DeviceService
@@ -41,6 +42,26 @@ def env(qapp, tmp_path, monkeypatch):
     qInstallMessageHandler(None)
 
 
+class FakeRegistry:
+    """A dict-backed registry: the tests never touch the real one."""
+
+    def __init__(self):
+        self.values = {}
+
+    def read(self, path, name):
+        return self.values.get((path, name))
+
+    def write_string(self, path, name, value):
+        self.values[(path, name)] = (value, 1)
+
+    def delete(self, path, name):
+        self.values.pop((path, name), None)
+
+
+def fake_autostart():
+    return Autostart(FakeRegistry(), lambda: '"C:\\app\\budbattery.exe"')
+
+
 class Spies:
     """Counts `close` and tray `hide` calls and records when the app got its first snapshot."""
 
@@ -53,6 +74,33 @@ class Spies:
         self.dialogs = []
         self.reminders = []
         self.opens = 0
+        self.settings = []
+        self.pollers = []
+        self.theme = None
+        self.dark_at_load = None
+        real_register_theme = app_module.register_theme
+
+        def register_theme(theme):
+            spies.theme = theme
+            real_register_theme(theme)
+
+        monkeypatch.setattr(app_module, "register_theme", register_theme)
+        real_poller = app_module.Poller
+
+        class SpyPoller(real_poller):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                spies.pollers.append(self)
+
+        monkeypatch.setattr(app_module, "Poller", SpyPoller)
+        real_settings = app_module.SettingsWindowController
+
+        class SpySettings(real_settings):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                spies.settings.append(self)
+
+        monkeypatch.setattr(app_module, "SettingsWindowController", SpySettings)
         real_popup = app_module.PopupController
 
         class SpyPopup(real_popup):
@@ -63,6 +111,10 @@ class Spies:
             def open(self):
                 spies.opens += 1
                 super().open()
+
+            def load(self, *args, **kwargs):
+                spies.dark_at_load = spies.theme.dark
+                return super().load(*args, **kwargs)
 
         monkeypatch.setattr(app_module, "PopupController", SpyPopup)
         real_dialog = app_module.ReminderDialogController
@@ -107,6 +159,8 @@ class Spies:
 def run_app(env, backend, spies, **kwargs):
     quit_when = kwargs.pop("quit_when", lambda: True)
 
+    errors = []
+
     def hook(service):
         spies.on_ready(service)
         # Quit shortly after the first poll has finished, with a safety net.
@@ -117,7 +171,12 @@ def run_app(env, backend, spies, **kwargs):
         def check():
             if state["hit"] or not spies.trays:
                 return
-            if quit_when():
+            try:
+                done = quit_when()
+            except Exception as error:  # a Qt slot would print and drop it; keep it for the test
+                errors.append(error)
+                done = True
+            if done:
                 state["hit"] = True
                 QTimer.singleShot(100, QCoreApplication.quit)
 
@@ -126,7 +185,8 @@ def run_app(env, backend, spies, **kwargs):
         spies.timer = timer
         QTimer.singleShot(15_000, QCoreApplication.quit)
 
-    return app_module.run(
+    kwargs.setdefault("autostart", fake_autostart())
+    code = app_module.run(
         backend,
         env["store"],
         lock_dir=env["lock"],
@@ -134,6 +194,17 @@ def run_app(env, backend, spies, **kwargs):
         on_ready=hook,
         **kwargs,
     )
+    if errors:
+        raise errors[0]
+    return code
+
+
+def saved_while_running(store):
+    """The saved config while the app runs, or None while the save is replacing the file."""
+    try:
+        return json.loads(store.path.read_text(encoding="utf-8"))
+    except (PermissionError, json.JSONDecodeError):  # Windows: os.replace in progress
+        return None
 
 
 def spy_release(monkeypatch):
@@ -218,6 +289,7 @@ def test_first_start_writes_the_default_config_file(env, monkeypatch, tmp_path):
         "version": 1,
         "tracked": [],
         "last_seen": {},
+        "settings": {"poll_interval_s": 30, "appearance": "system"},
     }
 
 
@@ -666,3 +738,159 @@ def test_shutdown_closes_the_reminders_window_before_stopping_the_player(env, mo
     code = run_app(env, FakeBackend([a_scan()]), spies)
     assert code == 0
     assert order.index("reminders.close") < order.index("player.stop")
+
+
+# -- change 10: settings (design D3 and D11) ------------------------------------------------------
+
+
+def popup_loaded(spies):
+    popup = spies.popups[0] if spies.popups else None
+    return popup is not None and popup.window is not None and spies.settings
+
+
+def test_the_configured_interval_and_appearance_are_used_from_the_start(env, monkeypatch):
+    env["store"].save(Config(tracked=(MAC,), settings=Settings(60, "dark")))
+    spies = Spies(monkeypatch)
+    code = run_app(env, FakeBackend([a_scan()]), spies, quit_when=lambda: bool(popup_loaded(spies)))
+    assert code == 0
+    assert spies.pollers[0]._timer.interval() == 60_000
+    assert spies.popups[0].view["footerText"] == "Polling every 60 s"
+    assert spies.dark_at_load is True  # the mode was set before the popup's QML loaded
+
+
+def test_choosing_15_s_changes_the_poller_and_the_footer_and_saves_without_a_poll(env, monkeypatch):
+    env["store"].save(Config(tracked=(MAC,), settings=Settings(60, "system")))
+    spies = Spies(monkeypatch)
+    polls = []
+    state = {}
+
+    class Counting(FakeBackend):
+        def read(self):
+            polls.append(1)
+            return super().read()
+
+    def quit_when():
+        if not popup_loaded(spies) or not polls:
+            return False
+        if "before" not in state:
+            poller = spies.pollers[0]
+            poller._follow_up.stop()  # the 5 s follow-up after start would count as a poll
+            poller._follow_ups_ms = ()
+            state["before"] = len(polls)
+            QTimer.singleShot(0, lambda: spies.settings[0].choosePollInterval(15))
+            return False
+        if spies.settings[0].pollIntervalS != 15:
+            return False
+        saved = saved_while_running(env["store"])
+        if saved is None or saved["settings"]["poll_interval_s"] != 15:
+            return False
+        state["after"] = len(polls)
+        return True
+
+    code = run_app(env, Counting([a_scan()]), spies, quit_when=quit_when)
+    assert code == 0
+    assert spies.pollers[0]._timer.interval() == 15_000
+    assert spies.popups[0].view["footerText"] == "Polling every 15 s"
+    assert state["after"] == state["before"]  # the change started no poll
+    saved = json.loads(env["store"].path.read_text(encoding="utf-8"))
+    assert saved["settings"]["poll_interval_s"] == 15
+
+
+def test_choosing_dark_and_quitting_at_once_keeps_dark_in_the_file(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    state = {}
+
+    def quit_when():
+        if not popup_loaded(spies):
+            return False
+        QTimer.singleShot(0, lambda: spies.settings[0].chooseAppearance("dark"))
+        state["chosen"] = True
+        return True
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, quit_when=quit_when)
+    assert code == 0
+    assert state["chosen"]
+    assert spies.theme.mode == "dark"
+    saved = json.loads(env["store"].path.read_text(encoding="utf-8"))
+    assert saved["settings"]["appearance"] == "dark"
+
+
+def test_the_tray_menu_and_the_popup_gear_open_the_one_settings_window(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    windows = []
+
+    def quit_when():
+        if not popup_loaded(spies) or not spies.trays:
+            return False
+        if len(windows) == 0:
+            spies.trays[0].menu.settings_action.trigger()
+            windows.append(spies.settings[0].window)
+            return False
+        if len(windows) == 1:
+            spies.popups[0].settings()  # what the gear does
+            windows.append(spies.settings[0].window)
+            windows.append(windows[1].isVisible() if windows[1] is not None else None)
+            return True
+        return True
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, quit_when=quit_when)
+    assert code == 0
+    assert len(spies.settings) == 1
+    assert windows[0] is not None and windows[1] is windows[0]
+    assert windows[2] is True
+    assert spies.settings[0].window is None  # Quit closed it
+
+
+def test_opening_settings_from_the_tray_menu_closes_the_popup(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    state = {}
+
+    def quit_when():
+        if not popup_loaded(spies) or not spies.trays:
+            return False
+        popup = spies.popups[0]
+        if "opened" not in state:
+            popup.open()
+            state["opened"] = popup.is_visible()
+            spies.trays[0].menu.settings_action.trigger()
+            return False
+        window = spies.settings[0].window
+        if window is not None and window.isVisible() and not popup.is_visible():
+            state["settings_open_popup_closed"] = True
+            return True
+        return False
+
+    code = run_app(env, FakeBackend([a_scan()]), spies, quit_when=quit_when)
+    assert code == 0
+    assert state["opened"]
+    assert state.get("settings_open_popup_closed")
+
+
+def test_an_explicit_poll_interval_overrides_the_configured_one(env, monkeypatch):
+    env["store"].save(Config(tracked=(MAC,), settings=Settings(60, "system")))
+    spies = Spies(monkeypatch)
+    code = run_app(env, FakeBackend([a_scan()]), spies, poll_interval_ms=50)
+    assert code == 0
+    assert spies.pollers[0]._timer.interval() == 50
+    # Known test-only difference: the Settings window still shows the configured value.
+    assert spies.settings[0].pollIntervalS == 60
+
+
+def test_shutdown_closes_the_settings_window_before_stopping_the_player(env, monkeypatch):
+    spies = Spies(monkeypatch)
+    order = []
+    real_close = app_module.SettingsWindowController.close
+    real_stop = app_module.TonePlayer.stop
+    monkeypatch.setattr(
+        app_module.SettingsWindowController,
+        "close",
+        lambda self: (order.append("settings.close"), real_close(self))[1],
+    )
+    monkeypatch.setattr(
+        app_module.TonePlayer,
+        "stop",
+        lambda self: (order.append("player.stop"), real_stop(self))[1],
+    )
+    code = run_app(env, FakeBackend([a_scan()]), spies)
+    assert code == 0
+    assert order.index("settings.close") < order.index("player.stop")

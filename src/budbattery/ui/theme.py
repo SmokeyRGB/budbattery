@@ -11,12 +11,13 @@ from PySide6.QtCore import Property, QObject, Qt, Signal, SignalInstance, Slot
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlEngine, qmlRegisterSingletonType
 
+from budbattery.config import APPEARANCES
 from budbattery.ui import tokens
 from budbattery.ui.text import camel
 
 logger = logging.getLogger(__name__)
 
-MODES = ("system", "light", "dark")
+MODES = APPEARANCES  # one list for the file and the theme (change 10, D1)
 
 
 def assets_dir() -> Path:

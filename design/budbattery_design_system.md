@@ -193,12 +193,16 @@ Surfaces follow Windows 11's **tonal layering + hairline border** model. Floatin
 
 ### Fixed sizes (change 05)
 
-Sizes of the tray popup and its parts, in a 1:1 token map (`SIZES` in `tokens.py`, `Theme.size` in QML). The popup card is 380px wide. The Reminders window is 520px wide (change 09; fixed width, the height follows the content, no manual resizing), and its level field 56px wide; its themed scroll bar is 8px wide. Icons come in four sizes: `icon-sm` 16px (hint icon), `icon-md` 18px (default, sub-group chevron, error icon), `icon-lg` 20px (header, device row, icon button), `icon-xl` 24px (card headline). The header is 32px high, the footer and the sub-group header 28px; an icon button is 32px square and a text button 28px high. The card's battery bar is 8px high, a device row's 4px. The popup slides 6px on open. Its shadow is offset 12px down with opacity 0.14 (light) or 0.45 (dark) in both modes, so the dark-mode shadow above is drawn with the same 12px offset in the popup. Shadows are black (`shadow.colour`); the tray menu draws its own shadow in eight 1px rings with the alphas in `shadow.menu-alphas` (0 to 255, outermost first).
+Sizes of the tray popup and its parts, in a 1:1 token map (`SIZES` in `tokens.py`, `Theme.size` in QML). The popup card is 380px wide. The Reminders window is 520px wide (change 09; fixed width, the height follows the content, no manual resizing), and its level field 56px wide; its themed scroll bar is 8px wide. The Settings window is 520px wide (change 10, same frame). The toggle is a 40px by 24px track with a 16px knob. Icons come in four sizes: `icon-sm` 16px (hint icon), `icon-md` 18px (default, sub-group chevron, error icon), `icon-lg` 20px (header, device row, icon button), `icon-xl` 24px (card headline). The header is 32px high, the footer and the sub-group header 28px; an icon button is 32px square and a text button 28px high. The card's battery bar is 8px high, a device row's 4px. The popup slides 6px on open. Its shadow is offset 12px down with opacity 0.14 (light) or 0.45 (dark) in both modes, so the dark-mode shadow above is drawn with the same 12px offset in the popup. Shadows are black (`shadow.colour`); the tray menu draws its own shadow in eight 1px rings with the alphas in `shadow.menu-alphas` (0 to 255, outermost first).
 
 ```yaml
 sizes:
   popup-card-width: 380px
   reminders-window-width: 520px
+  settings-window-width: 520px
+  toggle-width: 40px
+  toggle-height: 24px
+  toggle-knob: 16px
   scroll-bar-width: 8px
   level-field-width: 56px
   icon-sm: 16px

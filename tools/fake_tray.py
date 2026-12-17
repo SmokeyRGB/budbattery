@@ -229,10 +229,31 @@ def main(argv: list[str] | None = None) -> int:
             debug=False,
             clock=backend.clock,
             on_ready=on_ready,
+            autostart=_memory_autostart(),
         )
         _reap(second_starts)
         logs.teardown_logging()  # release the log file before the folder is removed
         return code
+
+
+def _memory_autostart():
+    """An Autostart over a dict, so this demo never writes the real Run key."""
+    from budbattery.autostart import Autostart
+
+    class MemoryRegistry:
+        def __init__(self) -> None:
+            self.values: dict = {}
+
+        def read(self, path, name):
+            return self.values.get((path, name))
+
+        def write_string(self, path, name, value) -> None:
+            self.values[(path, name)] = (value, 1)
+
+        def delete(self, path, name) -> None:
+            self.values.pop((path, name), None)
+
+    return Autostart(MemoryRegistry(), lambda: "budbattery")
 
 
 if __name__ == "__main__":
