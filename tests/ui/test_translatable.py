@@ -32,7 +32,11 @@ _DIALOG_CALLS = {
     "showMessage",
     "setInformativeText",
 }
-_CHECKED = ("budbattery/ui/custom_tones.py", "budbattery/ui/reminders_window.py")
+_CHECKED = (
+    "budbattery/ui/custom_tones.py",
+    "budbattery/ui/reminders_window.py",
+    "budbattery/ui/settings_window.py",
+)
 
 
 def test_no_user_visible_literal_is_passed_untranslated_to_a_qt_call():

@@ -192,6 +192,10 @@ RADII: dict[str, int] = {
 SIZES: dict[str, int | float] = {
     "popup_card_width": 380,
     "reminders_window_width": 520,  # change 09
+    "settings_window_width": 520,  # change 10
+    "toggle_width": 40,  # change 10
+    "toggle_height": 24,  # change 10
+    "toggle_knob": 16,  # change 10
     "level_field_width": 56,  # change 09
     "scroll_bar_width": 8,  # change 09
     "icon_sm": 16,

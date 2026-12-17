@@ -168,6 +168,7 @@ class PopupController(QObject):
     quitRequested = Signal()
     trackRequested = Signal(str)
     remindersRequested = Signal()
+    settingsRequested = Signal()
 
     def __init__(
         self,
@@ -283,6 +284,22 @@ class PopupController(QObject):
         """
         self.dismiss()
         self.remindersRequested.emit()
+
+    @Slot()
+    def settings(self) -> None:
+        """The header's Settings button: close the popup first, then ask for the window (as
+        `remind()`, change 09 design D8)."""
+        self.dismiss()
+        self.settingsRequested.emit()
+
+    def set_interval_s(self, interval_s: int) -> None:
+        """A new poll interval: the footer shows it at once, without reopening.
+
+        The footer text is part of the view, so the existing rebuild path (`viewChanged`) carries
+        it; a second notify property would duplicate that path for one string.
+        """
+        self._interval_s = interval_s
+        self._rebuild()
 
     @Slot()
     def quit(self) -> None:

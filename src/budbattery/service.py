@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from budbattery.backend.base import Backend, BackendError, Reading, Scan, is_valid_mac
-from budbattery.config import Config, ConfigStore, LastSeen
+from budbattery.config import Config, ConfigStore, LastSeen, Settings
 from budbattery.reminders import (
     DEFAULT_RULES,
     DeviceReminders,
@@ -293,6 +293,26 @@ class DeviceService:
             self._store.save(self._config)
             log.info("rules edited: %s", sorted(r.level for r in new_rules))
             return self._publish()
+
+    @property
+    def settings(self) -> Settings:
+        with self._lock:
+            return self._config.settings
+
+    def set_settings(self, settings: Settings) -> None:
+        """Replace the app-wide settings and save, only when they differ (change 10, D2).
+
+        Saves under the service lock, so call it from a worker thread."""
+        with self._lock:
+            if settings == self._config.settings:
+                return
+            self._config = replace(self._config, settings=settings)
+            self._store.save(self._config)
+            log.info(
+                "settings changed: poll %d s, appearance %s",
+                settings.poll_interval_s,
+                settings.appearance,
+            )
 
     def close(self) -> None:
         """Persist the tracked device's current record (call on quit and session end).

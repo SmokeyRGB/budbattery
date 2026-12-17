@@ -1,7 +1,8 @@
 """User configuration in one JSON file (change 03, ADR 0019).
 
 Qt-free. Holds the tracked MAC set and, for each tracked device, its last-seen record.
-Unknown top-level keys survive a save so later settings (change 10) extend the same file.
+Unknown top-level keys survive a save so later settings extend the same file. App-wide settings
+(poll interval, appearance) live in one ``settings`` object (change 10, design D1).
 Saves are atomic (temporary file in the same folder, then ``os.replace``).
 """
 
@@ -23,7 +24,12 @@ from budbattery.reminders import Action, DeviceReminders, FollowUp, Rule
 log = logging.getLogger("budbattery.config")
 
 _VERSION = 1
-_KNOWN_KEYS = frozenset({"version", "tracked", "last_seen", "reminders"})
+_KNOWN_KEYS = frozenset({"version", "tracked", "last_seen", "reminders", "settings"})
+POLL_INTERVALS_S = (15, 30, 60)
+APPEARANCES = ("system", "light", "dark")
+_DEFAULT_POLL_INTERVAL_S = 30
+_DEFAULT_APPEARANCE = "system"
+_SETTINGS_FIELDS = frozenset({"poll_interval_s", "appearance"})
 
 
 @dataclass(frozen=True)
@@ -50,10 +56,26 @@ class LastSeen:
 
 
 @dataclass(frozen=True)
+class Settings:
+    """App-wide settings (change 10, design D1). Invalid values raise ValueError."""
+
+    poll_interval_s: int = _DEFAULT_POLL_INTERVAL_S
+    appearance: str = _DEFAULT_APPEARANCE
+    extra: Mapping[str, Any] = field(default_factory=dict)  # unknown fields, preserved
+
+    def __post_init__(self) -> None:
+        if not _is_int(self.poll_interval_s) or self.poll_interval_s not in POLL_INTERVALS_S:
+            raise ValueError(f"poll_interval_s must be one of {POLL_INTERVALS_S}")
+        if self.appearance not in APPEARANCES:
+            raise ValueError(f"appearance must be one of {APPEARANCES}")
+
+
+@dataclass(frozen=True)
 class Config:
     tracked: tuple[str, ...] = ()
     last_seen: Mapping[str, LastSeen] = field(default_factory=dict)  # key = MAC
     reminders: Mapping[str, DeviceReminders] = field(default_factory=dict)  # key = MAC (change 07)
+    settings: Settings = field(default_factory=Settings)  # change 10
     extra: Mapping[str, Any] = field(default_factory=dict)  # unknown top-level keys, preserved
 
     def __post_init__(self) -> None:
@@ -210,6 +232,33 @@ def _parse_reminders_entry(mac: str, raw: object) -> DeviceReminders | None:
     )
 
 
+def _parse_settings(raw: object) -> Settings:
+    """Parse field by field; an invalid field falls back to its default with a warning."""
+    if not isinstance(raw, dict):
+        log.warning("config 'settings' is not an object; using the defaults")
+        return Settings()
+    interval = raw.get("poll_interval_s", _DEFAULT_POLL_INTERVAL_S)
+    if not _is_int(interval) or interval not in POLL_INTERVALS_S:
+        log.warning(
+            "config poll_interval_s %r is not one of %s; using %d s",
+            interval,
+            POLL_INTERVALS_S,
+            _DEFAULT_POLL_INTERVAL_S,
+        )
+        interval = _DEFAULT_POLL_INTERVAL_S
+    appearance = raw.get("appearance", _DEFAULT_APPEARANCE)
+    if not isinstance(appearance, str) or appearance not in APPEARANCES:
+        log.warning(
+            "config appearance %r is not one of %s; using %s",
+            appearance,
+            APPEARANCES,
+            _DEFAULT_APPEARANCE,
+        )
+        appearance = _DEFAULT_APPEARANCE
+    extra = {k: v for k, v in raw.items() if k not in _SETTINGS_FIELDS}
+    return Settings(interval, appearance, extra)
+
+
 class ConfigStore:
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
@@ -258,6 +307,7 @@ class ConfigStore:
             tracked=self._parse_tracked(data.get("tracked", [])),
             last_seen=self._parse_last_seen(data.get("last_seen", {})),
             reminders=self._parse_reminders(data.get("reminders", {})),
+            settings=_parse_settings(data["settings"]) if "settings" in data else Settings(),
             extra={k: v for k, v in data.items() if k not in _KNOWN_KEYS},
         )
 
@@ -365,6 +415,11 @@ class ConfigStore:
                 for mac, rec in config.last_seen.items()
                 if mac in tracked
             },
+        }
+        document["settings"] = {
+            **{k: v for k, v in config.settings.extra.items() if k not in _SETTINGS_FIELDS},
+            "poll_interval_s": config.settings.poll_interval_s,
+            "appearance": config.settings.appearance,
         }
         if config.reminders:
             document["reminders"] = {

@@ -28,7 +28,7 @@ Tray icon + small popup that shows the battery level of connected Bluetooth head
 Three layers, so the backend can be swapped (BLE, Linux later) and the UI tested with fake data:
 
 ```
-Backend (cfgmgr32 / WinRT) --poll 30-60 s--> DeviceService (state, history, alerts) --snapshots--> UI (tray + popup)
+Backend (cfgmgr32 / WinRT) --poll 15, 30 or 60 s (Settings)--> DeviceService (state, history, alerts) --snapshots--> UI (tray + popup)
                                                       |                                 (change 04 bridges them to Qt signals)
                                                 SQLite (history)
 
@@ -63,6 +63,7 @@ src/budbattery/
   app.py             # run(): single instance, logging, QApplication, wiring, shutdown
   instance.py        # single instance (QLockFile + QLocalServer/QLocalSocket)
   poller.py          # QTimer + worker thread per poll, snapshot signal
+  autostart.py       # "Start with Windows": HKCU Run value + Task Manager's disabled mark (change 10, ADR 0028)
   logs.py            # log file, exception hooks, conflict-warning de-duplication
   backend/ base.py cfgmgr.py winrt_status.py fake.py
            device_events.py  # Windows device-change notifications → immediate polls (DeviceEvents protocol in base.py)
@@ -73,7 +74,8 @@ src/budbattery/
   ui/ tokens.py theme.py tray_icon.py tray.py tray_menu.py taskbar_theme.py popup.py popup_view.py text.py
      reminder_actions.py tones.py reminder_dialog.py (change 08)
      reminders_window.py custom_tones.py (change 09)
-     + qml/ (popup, detail, settings, ReminderDialog.qml, RemindersWindow.qml, components)
+     framed_window.py settings_window.py (change 10; the app-drawn frame shared by both windows)
+     + qml/ (popup, detail, settings, ReminderDialog.qml, RemindersWindow.qml, FramedWindow.qml, SettingsWindow.qml, Toggle.qml, SegmentedControl.qml, components)
   config.py          # JSON settings in %APPDATA%\budbattery\config.json
 tests/
 spikes/                # not shipped (e.g. device_events/)
@@ -127,7 +129,7 @@ tools/                 # not shipped (tray icon render sheet and demo)
 - **Tray icon is function first.** Windows shows tray icons at 16 px logical (20/24/32 px at higher scaling), so render at the actual device-pixel size for the current DPI (`QPainter`, multiple sizes in a `QIcon`), not a scaled 32 px tile. The same design is used at every size, including 16 px (approved from real renders and the real tray, ADR 0020). Follow the **taskbar** theme (registry `SystemUsesLightTheme`), not the app theme. Verify with real renders at 100/125/150/200% scaling before approving the tray design. Tooltip: `Example Buds — 10%`.
 - Popup (frameless flyout near the taskbar): tracked device card (name, big percent, battery bar, "Updated 20 s ago"); device list with "Track this device" selector; disconnected and stale states; states S1–S8 with self-explanatory messages; device list in "Connected" / "Not connected" subgroups ("Not connected" collapsed when any device is connected); disconnected rows muted, without a battery bar, with "Last seen" (ADR 0023). Sparkline and time-left are non-MVP and absent until history exists.
 - Detail and Settings are ordinary windows (no back arrow, no theme toggle in the header). The Reminders window is drawn by the app (own frame with rounded corners and shadow, own title bar with minimize and close, fixed width, height follows its content, no manual resizing, a token-styled scroll bar), edits the tracked device's rules and opens from a bell on the tracked device's card (change 09, ADR 0027). Uploaded tones can be deleted there. Detail: battery history chart, estimated time left, average drain, next reminder, recent activity (connect/disconnect only). Time left is non-MVP, planned from per-device discharge data.
-- Settings holds app-wide settings only (change 10): poll interval, start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark).
+- Settings holds app-wide settings only (change 10, ADR 0028): poll interval (15, 30 or 60 s), start with Windows (`HKCU\...\Run`), appearance (System/Light/Dark). The window has the same app-drawn frame as the Reminders window and opens from the gear in the popup and from the tray menu. "Start with Windows" from source starts the uv launcher `budbattery.exe`, with the signed `pythonw.exe` as fallback under Smart App Control.
 - **Localisation:** every user-visible string goes through `qsTr()` (QML) or `self.tr()` (Python/Widgets), extracted with `pyside6-lupdate` into `.ts` files; `%1` placeholders and `%n` plurals, no concatenation. English only for now. Wording of states S1–S8 is in ADR 0016.
 - Notifications: `QSystemTrayIcon.showMessage` (Windows toast).
 - Settings storage: `QSettings` or a small JSON in `%APPDATA%`. History: stdlib `sqlite3`.

@@ -420,16 +420,24 @@ def test_unchanged_sizes_do_not_repaint(make, world, qapp):
 # -- menu ----------------------------------------------------------------------------------------
 
 
-def test_menu_has_open_and_quit_and_triggering_them_calls_back(make):
+def test_menu_has_open_settings_and_quit_and_triggering_them_calls_back(make):
     calls = []
     controller, _ = make(
-        quit_callback=lambda: calls.append("quit"), on_menu_open=lambda: calls.append("open")
+        quit_callback=lambda: calls.append("quit"),
+        on_menu_open=lambda: calls.append("open"),
+        on_settings=lambda: calls.append("settings"),
     )
     actions = controller.menu.actions()
-    assert [a.text() for a in actions] == ["Open budbattery", "", "Quit"]
+    assert [a.text() for a in actions] == ["Open budbattery", "Settings", "", "Quit"]
     actions[0].trigger()
-    actions[2].trigger()
-    assert calls == ["open", "quit"]
+    actions[1].trigger()
+    actions[3].trigger()
+    assert calls == ["open", "settings", "quit"]
+
+
+def test_menu_settings_without_a_callback_does_nothing(make):
+    controller, _ = make()
+    controller.menu.settings_action.trigger()  # no callback given: must not raise
 
 
 def test_menu_follows_a_taskbar_theme_change(make, world):

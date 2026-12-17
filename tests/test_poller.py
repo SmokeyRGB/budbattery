@@ -9,6 +9,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Slot
 
 from budbattery import poller as poller_module
+from budbattery.config import Settings
 from budbattery.poller import Poller
 
 
@@ -929,3 +930,117 @@ def test_edit_refused_is_emitted_for_a_value_error_only(make, fail):
     assert pump(lambda: len(svc.log) == 1)
     pump(lambda: False, timeout=0.15)
     assert refused == []
+
+
+# --- change 10: interval change and settings saving ------------------------------------------
+
+
+class SettingsService(FakeService):
+    def __init__(self):
+        super().__init__()
+        self.saved = []
+        self.save_block = False
+        self.save_entered = threading.Event()
+        self.save_release = threading.Event()
+        self.log = []
+
+    def edit_rules(self, mac, edit):
+        self.log.append(("edit", mac))
+        return Snap("edited", self.seq)
+
+    def set_settings(self, settings):
+        self.save_entered.set()
+        if self.save_block and not self.save_release.wait(10):
+            raise AssertionError("set_settings was never released")
+        self.saved.append(settings)
+        self.log.append(("settings", settings))
+
+
+def test_set_interval_starts_no_poll(make):
+    svc = FakeService()
+    p, r = make(svc, interval_ms=60_000)
+    p.start()
+    assert pump(lambda: svc.calls == 1)
+    p.set_interval(30_000)
+    pump(lambda: False, timeout=0.2)
+    assert svc.calls == 1  # the change itself polls nothing
+    assert p._timer.interval() == 30_000 and p._timer.isActive()
+
+
+def test_set_interval_restarts_the_countdown_from_the_change(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=400)
+    p.start()
+    assert pump(lambda: svc.calls == 1)
+    pump(lambda: False, timeout=0.25)  # 250 ms of the 400 ms countdown are gone
+    changed = time.monotonic()
+    p.set_interval(300)
+    assert pump(lambda: svc.calls == 2)
+    waited = time.monotonic() - changed
+    assert 0.25 <= waited < 0.39  # one new interval after the change, not 150 ms and not 400
+
+
+def test_set_interval_on_a_stopped_timer_only_sets_it(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000)
+    p.set_interval(15_000)
+    assert p._timer.interval() == 15_000 and not p._timer.isActive()
+    pump(lambda: False, timeout=0.1)
+    assert svc.calls == 0
+
+
+def test_set_interval_leaves_the_follow_up_schedule_alone(make):
+    svc = FakeService()
+    p, _ = make(svc, interval_ms=60_000, follow_ups_ms=(150,))
+    p.request_poll()
+    assert pump(lambda: svc.calls == 1)
+    p.set_interval(30_000)
+    assert pump(lambda: svc.calls == 2)  # the follow-up at 150 ms still polls
+    assert p._timer.interval() == 30_000
+
+
+def test_save_settings_runs_after_an_earlier_edit_and_off_the_caller(make):
+    svc = SettingsService()
+    p, _ = make(svc)
+    p.edit_rules("A", object())
+    p.save_settings(Settings(60, "dark"))
+    assert pump(lambda: len(svc.log) == 2)
+    assert svc.log == [("edit", "A"), ("settings", Settings(60, "dark"))]
+
+
+def test_stop_and_wait_right_after_save_settings_still_saves(make):
+    svc = SettingsService()
+    svc.save_block = True
+    p, _ = make(svc)
+    p.save_settings(Settings(15, "light"))
+    assert svc.save_entered.wait(2)
+    p.stop()
+    assert p.wait(0.1) is False
+    svc.save_release.set()
+    assert p.wait(2) is True
+    assert svc.saved == [Settings(15, "light")]
+
+
+def test_save_settings_after_stop_does_nothing(make):
+    svc = SettingsService()
+    p, _ = make(svc)
+    p.stop()
+    p.save_settings(Settings(15, "light"))
+    p.wait(1)
+    assert svc.saved == []
+
+
+def test_a_failing_settings_save_is_logged_and_the_chain_continues(make, caplog):
+    svc = SettingsService()
+
+    def boom(settings):
+        raise RuntimeError("disk full")
+
+    svc.set_settings = boom
+    p, _ = make(svc)
+    with caplog.at_level(logging.ERROR, logger="budbattery.poller"):
+        p.save_settings(Settings(15, "light"))
+        p.wait(2)
+    assert any("saving the settings failed" in r.getMessage() for r in caplog.records)
+    p.edit_rules("A", object())
+    assert pump(lambda: svc.log == [("edit", "A")])

@@ -19,6 +19,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 
 from budbattery import logs
+from budbattery.autostart import Autostart, WinRegistry, current_command
 from budbattery.backend.base import Backend, DeviceEvents
 from budbattery.backend.cfgmgr import CfgmgrBackend
 from budbattery.backend.device_events import CfgmgrDeviceEvents
@@ -31,6 +32,7 @@ from budbattery.ui.popup import PopupController, register_popup
 from budbattery.ui.reminder_actions import ReminderActions, toast_text
 from budbattery.ui.reminder_dialog import ReminderDialogController
 from budbattery.ui.reminders_window import RemindersWindowController
+from budbattery.ui.settings_window import SettingsWindowController
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
 from budbattery.ui.theme import Theme, assets_dir, register_fonts, register_theme
 from budbattery.ui.tones import TonePlayer
@@ -38,7 +40,6 @@ from budbattery.ui.tray import TrayController
 
 log = logging.getLogger(__name__)
 
-POLL_INTERVAL_MS = 30_000
 POLL_WAIT_S = 5.0
 
 
@@ -57,17 +58,20 @@ def run(
     backend: Backend,
     store: ConfigStore,
     *,
-    poll_interval_ms: int = POLL_INTERVAL_MS,
+    poll_interval_ms: int | None = None,
     lock_dir: Path | None = None,
     log_path: Path | None = None,
     debug: bool = False,
     clock: Callable[[], datetime] | None = None,
     on_ready: Callable[[DeviceService], None] | None = None,
     events: DeviceEvents | None = None,
+    autostart: Autostart | None = None,
 ) -> int:
     """Run the app until it quits; returns the exit code.
 
-    `events=None` means timer-only polling, as in change 04.
+    `events=None` means timer-only polling, as in change 04. `poll_interval_ms=None` uses the
+    interval from the settings (change 10); a number overrides it (fake runner, tests).
+    `autostart=None` uses the real registry; tests pass one over a fake registry.
     """
     app = QApplication.instance() or QApplication(sys.argv)
     instance = SingleInstance(lock_dir or default_lock_dir())
@@ -85,13 +89,20 @@ def run(
     if not store.path.exists():
         store.save(Config())  # first start: give the owner a file to edit (design D10)
     app.setQuitOnLastWindowClosed(False)
-    theme = Theme(register_fonts())
-    register_theme(theme)
     service = DeviceService(backend, store, **({"clock": clock} if clock else {}))
+    settings = service.settings
+    # `poll_interval_ms` is for tests and tools/fake_tray.py only: the Settings window still shows
+    # (and a choice there replaces it with) the configured 15, 30 or 60 s
+    interval_ms = (
+        poll_interval_ms if poll_interval_ms is not None else settings.poll_interval_s * 1000
+    )
+    theme = Theme(register_fonts())
+    theme.mode = settings.appearance  # before the popup's QML loads: no flash of the wrong theme
+    register_theme(theme)
     watcher = TaskbarThemeWatcher()
     watcher.start()
     popup = PopupController(
-        interval_s=max(1, round(poll_interval_ms / 1000)),
+        interval_s=max(1, round(interval_ms / 1000)),
         tray_geometry=lambda: tray.geometry(),
         **({"clock": clock} if clock else {}),
     )
@@ -102,9 +113,10 @@ def run(
         watcher=watcher,
         on_open=popup.toggle,
         on_menu_open=popup.open,
+        on_settings=popup.settings,  # closes the popup, then settingsRequested opens the window
         on_double_click=popup.double_click,
     )
-    poller = Poller(service, poll_interval_ms, **({"now": clock} if clock else {}))
+    poller = Poller(service, interval_ms, **({"now": clock} if clock else {}))
     bridge = _EventBridge()
     bridge.changed.connect(poller.request_poll)
     poller.snapshot.connect(tray.on_snapshot)
@@ -137,6 +149,23 @@ def run(
     reminders.editRequested.connect(poller.edit_rules)
     poller.editRefused.connect(reminders.on_edit_refused)
     popup.remindersRequested.connect(reminders.open)
+    # The Settings window (change 10, design D3 and D11): choices apply at once, then are saved.
+    settings_window = SettingsWindowController(
+        engine, autostart or Autostart(WinRegistry(), current_command), settings
+    )
+
+    def on_poll_interval_chosen(seconds: int) -> None:
+        poller.set_interval(seconds * 1000)
+        popup.set_interval_s(seconds)
+        poller.save_settings(settings_window.settings)
+
+    def on_appearance_chosen(appearance: str) -> None:
+        theme.mode = appearance
+        poller.save_settings(settings_window.settings)
+
+    settings_window.pollIntervalChosen.connect(on_poll_interval_chosen)
+    settings_window.appearanceChosen.connect(on_appearance_chosen)
+    popup.settingsRequested.connect(settings_window.open)
 
     def log_qml_warnings(warnings: list) -> None:
         for warning in warnings:
@@ -159,6 +188,7 @@ def run(
         done = True
         dialog.close()  # no answer: the same as "Got it"
         reminders.close()  # before the player stops: no preview outlives the window
+        settings_window.close()
         player.stop()
         popup.close()
         poller.stop()
