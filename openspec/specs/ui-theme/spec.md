@@ -36,7 +36,7 @@ A battery level SHALL map to exactly one status: healthy for 31–100, warning f
 - **THEN** its status is disconnected
 
 ### Requirement: Appearance follows the system by default
-The appearance SHALL be one of System, Light and Dark, with System as the default. System SHALL use the Windows app theme (light or dark). Every themed surface SHALL switch to the other palette while visible, without a restart.
+The appearance SHALL be one of System, Light and Dark, with System as the default. System SHALL use the Windows app theme (light or dark). Every themed surface SHALL switch to the other palette while visible, without a restart. The user's choice SHALL be saved (capability `app-config`) and applied at start, before the first themed window is shown.
 
 #### Scenario: Default follows Windows
 - **WHEN** no appearance is chosen and Windows apps use dark mode
@@ -49,6 +49,10 @@ The appearance SHALL be one of System, Light and Dark, with System as the defaul
 #### Scenario: Explicit choice wins
 - **WHEN** the appearance is Light and Windows apps use dark mode
 - **THEN** the UI uses the light palette
+
+#### Scenario: Saved choice at start
+- **WHEN** the saved appearance is Dark, Windows apps use light mode and the app starts
+- **THEN** the first time the popup opens, it uses the dark palette
 
 ### Requirement: Bundled fonts
 The app SHALL load its fonts from the files it ships and SHALL NOT depend on fonts installed on the machine. If a bundled font cannot be loaded, the app SHALL log a warning once and fall back to the Windows UI font, and it SHALL keep running.

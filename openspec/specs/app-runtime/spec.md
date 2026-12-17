@@ -20,11 +20,11 @@ Only one instance SHALL run per Windows user. A second start SHALL notify the ru
 - **THEN** the second process exits with code 0, the running instance logs that it was activated and opens its popup next to the tray icon, and exactly one tray icon remains
 
 ### Requirement: Config file created on first start
-When the configuration file does not exist at start, the app SHALL write it with the defaults (format version, empty tracked set, no last-seen records) after it has won the single-instance check. An existing file SHALL NOT be rewritten at start. If the write fails, the app SHALL log it and keep running.
+When the configuration file does not exist at start, the app SHALL write it with the defaults (format version, empty tracked set, no last-seen records, default settings) after it has won the single-instance check. An existing file SHALL NOT be rewritten at start. If the write fails, the app SHALL log it and keep running.
 
 #### Scenario: First start
 - **WHEN** the app starts and `%APPDATA%\budbattery\config.json` does not exist
-- **THEN** the file exists afterwards with an empty tracked list and nothing is tracked
+- **THEN** the file exists afterwards with an empty tracked list, a poll interval of 30 s and the appearance System, and nothing is tracked
 
 #### Scenario: Existing file
 - **WHEN** the app starts and the file holds a tracked MAC
@@ -38,11 +38,19 @@ A leftover from an instance that ended without cleanup SHALL NOT prevent the nex
 - **THEN** it starts normally and shows its tray icon
 
 ### Requirement: Poll schedule
-The app SHALL poll the device service once at start and then every 30 seconds. Polls SHALL NOT overlap: when a poll is still running at a scheduled time, that tick SHALL be skipped.
+The app SHALL poll the device service once at start and then every poll interval: the configured value (capability `app-settings`), 30 seconds by default. When the interval changes while the app runs, the next scheduled poll SHALL come one new interval after the change, without an extra poll. Polls SHALL NOT overlap: when a poll is still running at a scheduled time, that tick SHALL be skipped.
 
 #### Scenario: Slow scan
-- **WHEN** a scan takes 45 seconds
+- **WHEN** a scan takes 45 seconds and the interval is 30 seconds
 - **THEN** no second poll starts while it runs, and the next poll starts at the first tick after it finished
+
+#### Scenario: Configured interval at start
+- **WHEN** the configuration holds a poll interval of 60 s and the app starts
+- **THEN** the app polls once at start and then every 60 seconds
+
+#### Scenario: Interval changed while running
+- **WHEN** the interval is 30 s and the user chooses 15 s
+- **THEN** no poll starts because of the change, and scheduled polls follow every 15 seconds from the change on
 
 ### Requirement: Poll on a device change
 When the device-change watcher reports a change, the app SHALL start a poll within 1 second, then one follow-up poll at each delay of the follow-up schedule recorded in ADR 0024 (set from the spike). The last delay SHALL come at least the battery settle time after the first delay, so a value that is confirmed by waiting is shown without waiting for a scheduled poll. The 30-second schedule SHALL continue unchanged.
@@ -89,7 +97,7 @@ When the watcher cannot subscribe, the app SHALL keep polling once at start and 
 - **THEN** polls run every 30 seconds and the tooltip carries no error mark because of it
 
 ### Requirement: UI never waits for a scan or a save
-Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each new snapshot as a notification and SHALL NOT wait on the service's lock to read one. This SHALL include both "Remind again" answers (capability `reminder-handlers`), rule edits (capability `reminder-settings`), and the copy and deletion of an uploaded tone (capability `custom-tones`).
+Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each new snapshot as a notification and SHALL NOT wait on the service's lock to read one. This SHALL include both "Remind again" answers (capability `reminder-handlers`), rule edits (capability `reminder-settings`), the copy and deletion of an uploaded tone (capability `custom-tones`), and settings changes (capability `app-settings`).
 
 #### Scenario: Slow backend
 - **WHEN** a scan takes 5 seconds
@@ -106,6 +114,10 @@ Scans and config saves SHALL NOT run on the UI thread. The UI SHALL receive each
 #### Scenario: Slow tone copy
 - **WHEN** copying an uploaded tone takes 3 seconds
 - **THEN** the Reminders window stays responsive and shows "Copying …" for the tone
+
+#### Scenario: Setting changed during a slow scan
+- **WHEN** a scan takes 5 seconds and the user chooses "Dark" during it
+- **THEN** the windows switch to dark at once, and the setting is saved after the scan
 
 ### Requirement: Unexpected poll failures do not stop the app
 An exception during a poll that is not a backend error SHALL be logged with its traceback. The app SHALL keep the current icon, mark the tooltip as not updating in the same way as a backend error (" · can't update"; before the first result, "budbattery — can't read Bluetooth devices"), and poll again at the next tick. The next successful poll SHALL remove the mark (owner, 2026-12-10, code review).
@@ -211,3 +223,10 @@ When a timed follow-up is set, the app SHALL start a poll at its due time, in ad
 #### Scenario: Quit before due
 - **WHEN** a timed follow-up is pending and the app quits
 - **THEN** no poll is started for it after quit
+
+### Requirement: A settings change is not lost on quit
+A settings change made in the Settings window SHALL be saved, also when the user quits right after making it.
+
+#### Scenario: Quit right after a change
+- **WHEN** the user chooses "Dark" and quits the app within one second
+- **THEN** the configuration file holds `"appearance": "dark"` after the app has exited
