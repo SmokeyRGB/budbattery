@@ -17,7 +17,7 @@ A small Windows tray app that shows the battery level of your Bluetooth headphon
 ## Installation
 
 > **Warning: the exe is not signed.**
-> `budbattery.exe` is not signed with a code-signing certificate. Windows Defender SmartScreen will probably warn or block it the first time you start it, and an antivirus program (including Microsoft Defender) may flag it.
+> `budbattery.exe` is not signed with a code-signing certificate. The first time you start it from a downloaded zip, Windows Defender SmartScreen shows "Windows protected your PC" and does not start it until you allow it. Microsoft Defender then scans the exe briefly. Later starts run without asking (seen on Windows 10). Other antivirus programs may still flag it.
 >
 > To allow it, either:
 > - when SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**; or
@@ -25,7 +25,7 @@ A small Windows tray app that shows the battery level of your Bluetooth headphon
 >
 > If you want to avoid this, do not want to allow the exe in Defender, or do not trust a prebuilt exe, build budbattery yourself. See [Build it yourself](#build-it-yourself).
 
-1. Get `budbattery-<version>-win64.zip`. No release is published yet. Get it from whoever shared it with you, or build it yourself (see [Build it yourself](#build-it-yourself)), which gives you the same zip.
+1. Download `budbattery-<version>-win64.zip` from the [Releases page](https://github.com/SmokeyRGB/budbattery/releases), or build it yourself (see [Build it yourself](#build-it-yourself)), which gives you the same zip.
 2. Extract the zip to a folder you will keep, for example `%LOCALAPPDATA%\Programs\budbattery`. The zip holds one folder named `budbattery`.
 3. Start `budbattery.exe` inside the extracted `budbattery` folder. No window opens. The app lives in the tray.
 4. Find the icon in the tray. Windows may put it in the hidden-icons overflow (the `^` arrow). Drag it onto the taskbar to keep it visible, or turn it on under Settings → Personalization → Taskbar → Select which icons appear on the taskbar.
