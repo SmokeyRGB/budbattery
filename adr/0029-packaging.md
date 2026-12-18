@@ -1,6 +1,6 @@
 # 0029: Packaging: one PyInstaller folder in a zip, unsigned
 
-Status: Proposed (2026-12-17, change 11; accepted when the owner's checks in tasks group 6 pass)
+Status: Accepted (2026-12-18, owner, after checks 6.1–6.5 of change 11 passed on Windows 10)
 
 Builds on [0010](0010-qml-ui-toolkit.md) (QML), [0013](0013-asset-licensing-and-tones.md) (asset licences), [0026](0026-reminder-handlers.md) (QtMultimedia tones) and [0028](0028-settings-and-autostart.md) (the Run value of a packaged exe).
 
