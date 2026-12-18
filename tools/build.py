@@ -37,6 +37,20 @@ QT_REQUIRED: tuple[str, ...] = (
     "_internal/PySide6/avutil-61.dll",
     "_internal/PySide6/swresample-7.dll",
     "_internal/PySide6/swscale-10.dll",
+    # one qmldir per QML module the spec keeps (QML_KEEP_*): a filter that drops a module
+    # the app imports fails here, not on the user's machine
+    "_internal/PySide6/qml/QtQml/qmldir",
+    "_internal/PySide6/qml/QtQml/Models/qmldir",
+    "_internal/PySide6/qml/QtQml/WorkerScript/qmldir",
+    "_internal/PySide6/qml/QtQuick/qmldir",
+    "_internal/PySide6/qml/QtQuick/Controls/qmldir",
+    "_internal/PySide6/qml/QtQuick/Controls/impl/qmldir",
+    "_internal/PySide6/qml/QtQuick/Controls/Basic/qmldir",
+    "_internal/PySide6/qml/QtQuick/Controls/Basic/impl/qmldir",
+    "_internal/PySide6/qml/QtQuick/Templates/qmldir",
+    "_internal/PySide6/qml/QtQuick/Layouts/qmldir",
+    "_internal/PySide6/qml/QtQuick/Effects/qmldir",
+    "_internal/PySide6/qml/QtQuick/Window/qmldir",
 )
 
 LICENCE_REF = re.compile(r"licenses/[A-Za-z0-9._-]+\.txt")

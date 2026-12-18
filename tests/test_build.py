@@ -280,3 +280,46 @@ def test_run_pyinstaller_accepts_a_clean_exit():
 
     build.run_pyinstaller(ok, ["spec"])
     assert seen == [["spec"]]
+
+
+QML_DIR = build.REPO / "src" / "budbattery" / "ui" / "qml"
+
+
+def test_bundle_check_covers_every_qt_qml_module_the_app_imports():
+    # review finding: a QML filter that drops an imported module must fail the build
+    imports = set()
+    for qml in QML_DIR.rglob("*.qml"):
+        for line in qml.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "import" and parts[1].startswith("Qt"):
+                imports.add(parts[1])
+    assert imports, "no Qt QML imports found"
+    for module in sorted(imports):
+        qmldir = "_internal/PySide6/qml/" + module.replace(".", "/") + "/qmldir"
+        assert qmldir in build.QT_REQUIRED, module
+
+
+def _run_spec_head(tmp_path):
+    (tmp_path / "packaging").mkdir()
+    source = build.SPEC.read_text(encoding="utf-8")
+
+    def analysis(*args, **kwargs):
+        raise RuntimeError("reached Analysis")
+
+    exec(  # noqa: S102 - the repo's own spec, run up to Analysis
+        compile(source, str(build.SPEC), "exec"),
+        {"SPECPATH": str(tmp_path / "packaging"), "Analysis": analysis},
+    )
+
+
+def test_spec_refuses_to_run_without_the_generated_files(tmp_path):
+    with pytest.raises(SystemExit, match="tools/build.py"):
+        _run_spec_head(tmp_path)
+
+
+def test_spec_runs_once_the_generated_files_exist(tmp_path):
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "version_info.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "build" / "budbattery.ico").write_bytes(b"x")
+    with pytest.raises(RuntimeError, match="reached Analysis"):
+        _run_spec_head(tmp_path)

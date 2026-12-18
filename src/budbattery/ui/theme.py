@@ -189,12 +189,19 @@ def pin_controls_style() -> None:
 
     Without it Qt picks "Windows" on Windows 10 and "FluentWinUI3" on Windows 11 for an unstyled
     `import QtQuick.Controls`, so the two would differ, and the packaged app ships only Basic.
-    Must run before the first QML engine loads a control. Qt allows the style to be set only
-    once per process, so a second call (tests run the app more than once) does nothing."""
+    Must run before the first QML engine loads a control: after that Qt ignores `setStyle()`
+    and only prints an error, so the call is skipped when Basic is already set (tests run the
+    app more than once). Logs a warning if the style did not take effect."""
     from PySide6.QtQuickControls2 import QQuickStyle
 
     if QQuickStyle.name() != CONTROLS_STYLE:
         QQuickStyle.setStyle(CONTROLS_STYLE)
+    if QQuickStyle.name() != CONTROLS_STYLE:
+        logger.warning(
+            "Qt Quick Controls style is %r, not %r; controls may fail to load",
+            QQuickStyle.name(),
+            CONTROLS_STYLE,
+        )
 
 
 def register_theme(theme: Theme) -> None:

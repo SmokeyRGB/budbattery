@@ -121,6 +121,7 @@ Each item is one OpenSpec change (`/opsx:propose <change-name>`), sized to be de
 ## Later (not scheduled)
 
 - `tray-icon-missing-svg` (found by change 10's review): the tray icon painter `tray_icon._draw_icon_svg` raises on a missing or invalid SVG instead of drawing without the glyph (function first). The tray menu's `tinted_icon` callers already log and go on.
+- `flaky-fake-tray-test` (found during change 11, 2026-12-17/18): `tests/test_fake_tray.py::test_open_starts_a_second_process_and_reaps_it` failed twice in the full suite under load (once during a concurrent build) and passes when run alone (3 of 3). Likely a timing assumption about the second process; make it wait on a condition, not a fixed time.
 - `multi-device-tracking`: several tracked devices, tray choice, per-device rules.
 - `ble-backend`: `bleak`, Battery Service 0x2A19, for devices without HFP. Not scheduled because Windows already stores BLE battery values on device nodes, which the cfgmgr backend reads; the owner's headset keeps its BLE link up only briefly (change 06b spike: about 3.5 s after Bluetooth on); and reading GATT directly needs WinRT or `bleak` at runtime. Needs a device that reports only over BLE to justify it (owner, 2026-12-13).
 - `charging-state`: only if the spike finds a reliable flag.

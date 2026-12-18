@@ -64,7 +64,7 @@ Every group that changes code ends with `uv run pytest`, `uv run ruff check .` a
 
 ## 8. Review
 
-- [ ] 8.1 Run `/code-review high` on the branch; fix findings with the owner's approval, each fix sweeping its defect class. Verify: findings and outcomes recorded in design.md Status; `uv run pytest`, `ruff check` and `ruff format --check` pass; `openspec validate 11-packaging --strict` passes; the build of 4.2 still passes.
+- [x] 8.1 Run `/code-review high` on the branch; fix findings with the owner's approval, each fix sweeping its defect class. Verify: findings and outcomes recorded in design.md Status; `uv run pytest`, `ruff check` and `ruff format --check` pass; `openspec validate 11-packaging --strict` passes; the build of 4.2 still passes.
 
 ## Workflow follow-up
 

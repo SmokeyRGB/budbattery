@@ -96,7 +96,10 @@ def run(
     if not store.path.exists():
         store.save(Config())  # first start: give the owner a file to edit (design D10)
     app.setQuitOnLastWindowClosed(False)
-    app.setWindowIcon(app_icon())  # taskbar and Alt+Tab icon of every window (design D14)
+    try:
+        app.setWindowIcon(app_icon())  # taskbar and Alt+Tab icon of every window (design D14)
+    except OSError as exc:  # cosmetic: a broken icon file must not stop the app
+        log.warning("App icon could not be drawn, using the default window icon: %s", exc)
     service = DeviceService(backend, store, **({"clock": clock} if clock else {}))
     settings = service.settings
     # `poll_interval_ms` is for tests and tools/fake_tray.py only: the Settings window still shows

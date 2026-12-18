@@ -921,3 +921,16 @@ def test_run_sets_the_app_icon_as_window_icon(env, monkeypatch):
     assert code == 0
     sizes = sorted(s.width() for s in QApplication.windowIcon().availableSizes())
     assert sizes == [16, 20, 24, 32, 48, 256]
+
+
+def test_run_keeps_going_when_the_app_icon_cannot_be_drawn(env, monkeypatch, caplog):
+    # review finding: the icon is cosmetic, a broken icon file must not stop the app
+    import budbattery.app as app_module
+
+    def broken():
+        raise FileNotFoundError("icon SVG missing or invalid: headphones.svg")
+
+    monkeypatch.setattr(app_module, "app_icon", broken)
+    code = run_app(env, FakeBackend([a_scan()]), Spies(monkeypatch), poll_interval_ms=50)
+    assert code == 0
+    assert "App icon could not be drawn" in caplog.text

@@ -5,6 +5,15 @@ from pathlib import Path
 REPO = Path(SPECPATH).parent  # noqa: F821 - SPECPATH is injected by PyInstaller
 SRC = REPO / "src"
 
+VERSION_INFO = REPO / "build" / "version_info.txt"
+ICON = REPO / "build" / "budbattery.ico"
+for _generated in (VERSION_INFO, ICON):
+    if not _generated.is_file():
+        raise SystemExit(
+            f"{_generated} is missing: build with `uv run --group build python tools/build.py`, "
+            "which writes it before running this spec"
+        )
+
 a = Analysis(  # noqa: F821
     [str(SRC / "budbattery" / "__main__.py")],
     pathex=[str(SRC)],
@@ -111,12 +120,8 @@ exe = EXE(  # noqa: F821
     console=False,
     debug=False,
     upx=False,
-    version=str(REPO / "build" / "version_info.txt")
-    if (REPO / "build" / "version_info.txt").exists()
-    else None,
-    icon=str(REPO / "build" / "budbattery.ico")
-    if (REPO / "build" / "budbattery.ico").exists()
-    else None,
+    version=str(VERSION_INFO),
+    icon=str(ICON),
 )
 coll = COLLECT(  # noqa: F821
     exe,

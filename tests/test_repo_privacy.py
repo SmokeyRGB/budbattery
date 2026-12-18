@@ -2,7 +2,9 @@
 
 Runs over every file git would track (tracked plus untracked, minus ignored). Structural checks
 always run. The name check reads a local, git-ignored deny list (``.privacy-denylist.txt``, one
-term per line) so the real names never appear in the repo; without that file it is skipped.
+term per line) so the real names never appear in the repo; without that file it is skipped. A line
+``allow: <text>`` marks exact text that may contain a term, such as the project's public clone URL
+in the README (owner, 2026-12-17).
 """
 
 import os
@@ -100,38 +102,28 @@ def test_no_email_addresses_or_local_user_paths():
     assert hits == []
 
 
-def _public_repo_urls() -> list[str]:
-    """The project's own public repository URL (README clone step; owner, 2026-12-17).
+ALLOW_PREFIX = "allow:"
 
-    Read from `origin`, so the login in it never appears as a literal here. Credentials are
-    stripped; both the `.git` and the bare form are allowed."""
-    try:
-        url = (
-            subprocess.run(
-                ["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, check=True
-            )
-            .stdout.decode("utf-8")
-            .strip()
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return []
-    url = re.sub(r"//[^@/]*@", "//", url)
-    if not url.startswith("https://"):
-        return []
-    bare = url.removesuffix(".git")
-    return [bare + ".git", bare]
+
+def read_denylist(text: str) -> tuple[list[str], list[str]]:
+    """(terms, allowed texts) from the deny list: ``allow: <text>`` lines, the rest terms."""
+    terms, allowed = [], []
+    for line in (raw.strip() for raw in text.splitlines()):
+        if line.startswith(ALLOW_PREFIX):
+            allowed.append(line[len(ALLOW_PREFIX) :].strip())
+        elif line:
+            terms.append(line)
+    return terms, [a for a in allowed if a]
 
 
 def test_no_denylisted_names():
     if not DENYLIST.exists():
         pytest.skip("no local .privacy-denylist.txt")
-    terms = [t.strip() for t in DENYLIST.read_text(encoding="utf-8").splitlines() if t.strip()]
+    terms, allowed = read_denylist(DENYLIST.read_text(encoding="utf-8"))
     assert terms, "the deny list is empty"
     pattern = re.compile(
         "|".join(rf"(?<![0-9A-Za-z]){re.escape(t)}(?![0-9A-Za-z])" for t in terms), re.IGNORECASE
     )
-
-    allowed = _public_repo_urls()
 
     def check(line):
         for url in allowed:
@@ -140,6 +132,12 @@ def test_no_denylisted_names():
             yield "denylisted term (not shown)"
 
     assert _scan(check) == []
+
+
+def test_allow_lines_are_not_terms():
+    terms, allowed = read_denylist("Example Name\n\nallow: https://example.com/x.git\nallow:\n")
+    assert terms == ["Example Name"]
+    assert allowed == ["https://example.com/x.git"]
 
 
 def test_the_denylist_itself_is_git_ignored():
