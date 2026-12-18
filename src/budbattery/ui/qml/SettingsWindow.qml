@@ -179,4 +179,75 @@ FramedWindow {
             style: Theme.type.bodySm
         }
     }
+
+    Styled {
+        objectName: "ffmpegNote"
+        width: parent.width
+        text: qsTr("This software uses libraries from the FFmpeg project under the LGPLv2.1.")
+        color: Theme.color.onSurfaceVariant
+        style: Theme.type.bodySm
+    }
+
+    // A link: a keyboard stop (Enter or Space), with the focus ring only for keyboard focus.
+    Item {
+        id: licencesLink
+
+        property bool mouseFocused: false
+
+        objectName: "licencesLink"
+        implicitWidth: linkText.implicitWidth
+        implicitHeight: linkText.implicitHeight
+        width: implicitWidth
+        height: implicitHeight
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Link
+        Accessible.name: linkText.text
+        Accessible.onPressAction: win.controller.openLicences()
+
+        onActiveFocusChanged: if (!activeFocus) mouseFocused = false
+
+        Keys.onPressed: (event) => {
+            licencesLink.mouseFocused = false
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (!event.isAutoRepeat)
+                    win.controller.openLicences()
+                event.accepted = true
+            }
+        }
+
+        Styled {
+            id: linkText
+            text: qsTr("Third-party licences")
+            color: Theme.color.primary
+            style: Theme.type.labelLg
+        }
+
+        Rectangle {
+            visible: licencesLink.activeFocus && !licencesLink.mouseFocused
+            anchors.fill: parent
+            anchors.margins: -Theme.focus.offset
+            radius: Theme.radius.sm
+            border.width: Theme.focus.width
+            border.color: Theme.focus.color
+            color: "transparent"
+        }
+
+        TapHandler {
+            cursorShape: Qt.PointingHandCursor
+            onPressedChanged: if (pressed) {
+                licencesLink.mouseFocused = true
+                licencesLink.forceActiveFocus(Qt.MouseFocusReason)
+            }
+            onTapped: win.controller.openLicences()
+        }
+    }
+
+    Styled {
+        objectName: "licencesNote"
+        width: parent.width
+        visible: text !== ""
+        text: win.controller.licencesNote
+        color: Theme.color.error
+        style: Theme.type.bodySm
+    }
 }

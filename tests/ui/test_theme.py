@@ -133,3 +133,26 @@ def test_sizes_and_shadow_colour_reach_qml_with_camel_case_keys(qapp):
         for k in tokens.SIZES
     }
     assert theme.shadowColor == tokens.SHADOW_COLOUR
+
+
+def test_pin_controls_style_selects_basic(qapp):
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    from budbattery.ui.theme import CONTROLS_STYLE, pin_controls_style
+
+    pin_controls_style()
+    assert CONTROLS_STYLE == "Basic"
+    assert QQuickStyle.name() == "Basic"
+
+
+def test_pin_controls_style_warns_when_the_style_does_not_take(qapp, monkeypatch, caplog):
+    # review finding: Qt ignores setStyle() once Controls QML has loaded, without telling the app
+    from PySide6.QtQuickControls2 import QQuickStyle
+
+    from budbattery.ui.theme import pin_controls_style
+
+    monkeypatch.setattr(QQuickStyle, "name", staticmethod(lambda: "Windows"))
+    monkeypatch.setattr(QQuickStyle, "setStyle", staticmethod(lambda name: None))
+    with caplog.at_level(logging.WARNING):
+        pin_controls_style()
+    assert "'Windows', not 'Basic'" in caplog.text

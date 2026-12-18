@@ -3,6 +3,8 @@
 Nothing here touches the real registry: `Autostart` runs on a dict-backed fake."""
 
 import logging
+import sys
+from pathlib import Path
 
 import pytest
 from PySide6.QtQml import QQmlApplicationEngine
@@ -10,7 +12,8 @@ from PySide6.QtTest import QTest
 
 from budbattery.autostart import APPROVED_KEY, REG_BINARY, RUN_KEY, VALUE_NAME, Autostart
 from budbattery.config import Settings
-from budbattery.ui.settings_window import SettingsWindowController
+from budbattery.ui import settings_window
+from budbattery.ui.settings_window import SettingsWindowController, notices_file
 from budbattery.ui.theme import Theme, register_fonts, register_theme
 
 REG_SZ = 1
@@ -307,3 +310,90 @@ def test_close_deletes_the_window_and_later_opens_do_nothing(make):
     assert c.window is None
     c.open()
     assert c.window is None
+
+
+# --- the third-party licences (change 11, task 5b) ---
+
+LICENCES_NOTE = "The licence file could not be opened."
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """Replaces the opener so no real program starts; `result` is what it returns."""
+
+    class Opener:
+        calls: list[Path] = []
+        result = True
+
+        def __call__(self, path):
+            self.calls.append(path)
+            return self.result
+
+    opener = Opener()
+    opener.calls = []
+    monkeypatch.setattr(settings_window, "open_in_default_program", opener)
+    return opener
+
+
+def test_the_notices_file_from_source_is_in_the_packaging_folder(monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    expected = Path(__file__).resolve().parents[2] / "packaging" / "THIRD-PARTY-NOTICES.txt"
+    assert notices_file() == expected
+
+
+def test_the_notices_file_when_packaged_is_next_to_the_exe(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "budbattery.exe"))
+    assert notices_file() == tmp_path / "THIRD-PARTY-NOTICES.txt"
+
+
+def test_open_licences_opens_an_existing_file_and_leaves_no_note(
+    make, opened, monkeypatch, tmp_path
+):
+    notices = tmp_path / "THIRD-PARTY-NOTICES.txt"
+    notices.write_text("synthetic notices", encoding="utf-8")
+    monkeypatch.setattr(settings_window, "notices_file", lambda: notices)
+    c = make()
+    assert c.licencesNote == ""
+    c.openLicences()
+    assert opened.calls == [notices]
+    assert c.licencesNote == ""
+
+
+def test_open_licences_with_a_missing_file_sets_the_note_and_logs(
+    make, opened, monkeypatch, tmp_path, caplog
+):
+    missing = tmp_path / "THIRD-PARTY-NOTICES.txt"
+    monkeypatch.setattr(settings_window, "notices_file", lambda: missing)
+    c = make()
+    with caplog.at_level(logging.WARNING, logger="budbattery.ui.settings_window"):
+        c.openLicences()
+    assert opened.calls == []
+    assert c.licencesNote == LICENCES_NOTE
+    assert any(str(missing) in r.getMessage() for r in caplog.records)
+
+
+def test_open_licences_when_the_opener_fails_sets_the_note_and_logs(
+    make, opened, monkeypatch, tmp_path, caplog
+):
+    notices = tmp_path / "THIRD-PARTY-NOTICES.txt"
+    notices.write_text("synthetic notices", encoding="utf-8")
+    monkeypatch.setattr(settings_window, "notices_file", lambda: notices)
+    opened.result = False
+    c = make()
+    with caplog.at_level(logging.WARNING, logger="budbattery.ui.settings_window"):
+        c.openLicences()
+    assert opened.calls == [notices]
+    assert c.licencesNote == LICENCES_NOTE
+    assert any(str(notices) in r.getMessage() for r in caplog.records)
+
+
+def test_a_later_success_clears_the_licences_note(make, opened, monkeypatch, tmp_path):
+    notices = tmp_path / "THIRD-PARTY-NOTICES.txt"
+    monkeypatch.setattr(settings_window, "notices_file", lambda: notices)
+    c = make()
+    c.openLicences()
+    assert c.licencesNote == LICENCES_NOTE
+    notices.write_text("synthetic notices", encoding="utf-8")
+    c.openLicences()
+    assert c.licencesNote == ""

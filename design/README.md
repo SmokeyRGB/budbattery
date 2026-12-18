@@ -36,7 +36,7 @@ Product decisions in `CLAUDE.md` and `ROADMAP.md` take precedence over everythin
 - `tray_popup/` — flyout: tracked device card, device list grouped Connected / Not connected, with "Track this device".
 - `device_detail_history/` — Detail window (non-MVP content: chart, time left).
 - `settings/reminder_settings.html` — Reminders window: rule list, rule editor, tone list and upload states (change 09).
-- `settings/budbattery_settings.html` — Settings window: poll interval, autostart, appearance (change 10).
+- `settings/budbattery_settings.html` — Settings window: poll interval, autostart, appearance (change 10). Not in the mock: below the Appearance group, the sentence "This software uses libraries from the FFmpeg project under the LGPLv2.1." and a "Third-party licences" link that opens the notices file (change 11, owner, 2026-12-17; FFmpeg's licence checklist). Controls use the Basic style on every Windows version (change 11).
 - `reminder_modal_dialog/` — modal reminder dialog.
 - `popup_states/` — popup states S1–S8, "Looking for devices…" and the backend-error look, light and dark.
 - `components/` — component states (default, hover, focus, disabled), light and dark.

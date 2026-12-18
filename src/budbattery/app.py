@@ -28,13 +28,20 @@ from budbattery.instance import SingleInstance
 from budbattery.poller import Poller
 from budbattery.reminders import Action
 from budbattery.service import DeviceService
+from budbattery.ui.app_icon import app_icon
 from budbattery.ui.popup import PopupController, register_popup
 from budbattery.ui.reminder_actions import ReminderActions, toast_text
 from budbattery.ui.reminder_dialog import ReminderDialogController
 from budbattery.ui.reminders_window import RemindersWindowController
 from budbattery.ui.settings_window import SettingsWindowController
 from budbattery.ui.taskbar_theme import TaskbarThemeWatcher
-from budbattery.ui.theme import Theme, assets_dir, register_fonts, register_theme
+from budbattery.ui.theme import (
+    Theme,
+    assets_dir,
+    pin_controls_style,
+    register_fonts,
+    register_theme,
+)
 from budbattery.ui.tones import TonePlayer
 from budbattery.ui.tray import TrayController
 
@@ -89,6 +96,10 @@ def run(
     if not store.path.exists():
         store.save(Config())  # first start: give the owner a file to edit (design D10)
     app.setQuitOnLastWindowClosed(False)
+    try:
+        app.setWindowIcon(app_icon())  # taskbar and Alt+Tab icon of every window (design D14)
+    except OSError as exc:  # cosmetic: a broken icon file must not stop the app
+        log.warning("App icon could not be drawn, using the default window icon: %s", exc)
     service = DeviceService(backend, store, **({"clock": clock} if clock else {}))
     settings = service.settings
     # `poll_interval_ms` is for tests and tools/fake_tray.py only: the Settings window still shows
@@ -96,6 +107,7 @@ def run(
     interval_ms = (
         poll_interval_ms if poll_interval_ms is not None else settings.poll_interval_s * 1000
     )
+    pin_controls_style()  # before any QML loads (change 11, design D13)
     theme = Theme(register_fonts())
     theme.mode = settings.appearance  # before the popup's QML loads: no flash of the wrong theme
     register_theme(theme)

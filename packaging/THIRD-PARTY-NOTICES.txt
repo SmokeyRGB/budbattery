@@ -1,0 +1,199 @@
+budbattery bundles the following third-party software.
+This software uses libraries from the FFmpeg project under the LGPLv2.1.
+
+Bundled PySide6 version: 6.12.1
+
+This is the notices file of the budbattery folder. The app itself is licensed under the
+Apache License 2.0 (file LICENSE). The full licence texts are in the folder licenses/ next
+to this file.
+
+1. LGPL libraries (separate, replaceable files)
+==================================================
+Qt 6.12.1, PySide6 6.12.1 and Shiboken6 6.12.1 are licensed under the GNU Lesser General
+Public License version 3 (LGPL-3.0-only; the PySide6 packages offer it as one of
+LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only). Texts: licenses/LGPL-3.0.txt and
+licenses/GPL-3.0.txt (the LGPL-3.0 adds permissions to the GPL-3.0).
+FFmpeg 9.0.2 is licensed under the GNU Lesser General Public License version 2.1 or later
+(LGPL-2.1-or-later). Text: licenses/LGPL-2.1.txt. How this FFmpeg was configured and
+built: licenses/FFmpeg-BUILD.txt. Licences of parts of FFmpeg that are under other terms:
+licenses/FFmpeg-licences.txt.
+
+These libraries are separate DLL files, not linked into budbattery.exe. You can replace
+them with compatible versions that you build yourself (LGPL-3.0 section 4(d)(1), a
+suitable shared library mechanism). The files, in the folder _internal:
+  - _internal\PySide6\Qt6*.dll (Qt 6.12.1 libraries, for example Qt6Core.dll, Qt6Gui.dll,
+    Qt6Quick.dll)
+  - _internal\PySide6\plugins\ and _internal\PySide6\qml\ (Qt plugins and QML modules)
+  - _internal\PySide6\pyside6.abi3.dll, pyside6qml.abi3.dll and Qt*.pyd (PySide6 6.12.1)
+  - _internal\shiboken6\shiboken6.abi3.dll and Shiboken.pyd (Shiboken6 6.12.1)
+  - _internal\PySide6\avcodec-63.dll, avformat-63.dll, avutil-61.dll, swresample-7.dll,
+    swscale-10.dll (FFmpeg 9.0.2)
+
+Source code:
+  - Qt 6.12.1: https://download.qt.io/archive/qt/6.12/6.12.1/ (single/qt-everywhere-
+    src-6.12.1.tar.xz)
+  - PySide6 and Shiboken6 6.12.1:
+    https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-
+    src/pyside-setup-everywhere-src-6.12.1.tar.xz (folder:
+    https://download.qt.io/official_releases/QtForPython/)
+  - FFmpeg 9.0.2: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+    (https://ffmpeg.org/releases/)
+  - Qt build scripts for FFmpeg (tag v6.12.1):
+    https://code.qt.io/cgit/qt/qt5.git/tree/coin/provisioning?h=v6.12.1
+
+2. Python runtime
+==================================================
+Python 3.12.1 (python312.dll, python3.dll, base_library.zip and the .pyd modules in
+_internal) is licensed under the Python Software Foundation License Version 2:
+licenses/Python-LICENSE.txt. That file also holds the terms for bzip2 1.0.8 and libffi,
+and the Windows binary build conditions for Microsoft Distributable Code. OpenSSL 3.0.11
+(libcrypto-3.dll, Apache License 2.0), libmpdec (BSD-2-Clause) and the other code
+incorporated in Python: licenses/Python-incorporated-software.txt. liblzma (xz 5.2.5,
+_lzma.pyd) is public domain. unicodedata.pyd contains data from the Unicode Character
+Database 15.0.0 under the Unicode License V3: licenses/Qt-unicode-character-database.txt.
+The program file budbattery.exe contains the PyInstaller bootloader (GPL-2.0-or-later with
+the Bootloader Exception; run-time hooks Apache-2.0): licenses/PyInstaller-COPYING.txt.
+Source: https://github.com/pyinstaller/pyinstaller
+
+3. Microsoft Visual C++ runtime
+==================================================
+VCRUNTIME140.dll, VCRUNTIME140_1.dll, MSVCP140*.dll, ucrtbase.dll and the api-ms-win-*.dll
+files are Microsoft Distributable Code, redistributed unmodified under the Microsoft
+Software License Terms (https://learn.microsoft.com/en-us/cpp/windows/redistributing-
+visual-cpp-files).
+Microsoft requires that you agree to the following terms for these files. They are
+licensed, not sold, and are owned by Microsoft Corporation and its suppliers. You may use
+them only as part of this program. You may not modify them, reverse engineer, decompile or
+disassemble them except where the law expressly permits it despite this limitation, remove
+or change any Microsoft notice in them, use them on a platform other than Microsoft Windows,
+or use Microsoft's trademarks in a way that suggests this program comes from or is endorsed
+by Microsoft. If you pass this program on, you must pass on these terms with it.
+
+4. Third-party code inside Qt
+==================================================
+Qt lists the following third-party components for the Qt modules in this build
+(https://doc.qt.io/qt-6/licenses-used-in-qt.html, Qt 6.12.1). Not every component is
+necessarily compiled into the Windows build; the texts are included anyway. Each entry:
+name, version as documented by Qt, licence, licence file.
+
+FreeType: Portions of this software are copyright (c) 2026 The FreeType Project
+(www.freetype.org). All rights reserved.
+This software is based in part on the work of the Independent JPEG Group.
+
+- Adobe Glyph List For New Fonts, version 1.7, BSD-3-Clause (Qt module: Qt GUI):
+    licenses/Qt-aglfn.txt
+- Anti-aliasing rasterizer from FreeType 2, FTL (or GPL-2.0-only; FTL chosen) (Qt module:
+    Qt GUI): licenses/Qt-grayraster.txt
+- Apache Tika MimeType Definitions, version c29724782854bb5a319f4a1940d0828a58ace3f9,
+    Apache-2.0 (Qt module: Qt Core): licenses/Qt-tika-mimetypes.txt
+- BLAKE2 (reference implementation), version ed1974ea83433eba7b2d95c5dcd9ac33cb847913,
+    CC0-1.0 OR Apache-2.0 (Qt module: Qt Core): licenses/Qt-blake2.txt
+- boost, BSL-1.0 (Qt module: Qt Multimedia): licenses/Qt-ffmpeg-boost.txt
+- Cocoa Platform Plugin, BSD-3-Clause (Qt module: Qt GUI): licenses/Qt-cocoa-platform-
+    plugin.txt
+- D3D12 Memory Allocator, version v3.1.0, MIT (Qt module: Qt GUI):
+    licenses/Qt-d3d12memoryallocator.txt
+- Data Compression Library (zlib), version 1.4, Zlib (Qt module: Qt Core): licenses/Qt-
+    zlib.txt
+- DejaVu Fonts, version 2.37, Bitstream-Vera (Qt module: Qt GUI): licenses/Qt-dejayvu.txt
+- DR Libs, version 0.14.6, Unlicense OR MIT-0 (Qt module: Qt Multimedia): licenses/Qt-dr-
+    libs.txt
+- Easing Equations by Robert Penner, BSD-3-Clause (Qt module: Qt Core): licenses/Qt-
+    easing.txt
+- Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles,
+    version 3.4.0, BSD-3-Clause (Qt module: Qt Core): licenses/Qt-doubleconversion.txt
+- Emoji Segmenter, version 0.4.0, Apache-2.0 (Qt module: Qt GUI): licenses/Qt-emoji-
+    segmenter.txt
+- forkfd, MIT (Qt module: Qt Core): licenses/Qt-forkfd.txt
+- Freetype 2 - Bitmap Distribution Format (BDF) support, MIT (Qt module: Qt GUI):
+    licenses/Qt-freetype-bdf.txt
+- Freetype 2 - Portable Compiled Format (PCF) support, MIT / MIT-open-group (Qt module: Qt
+    GUI): licenses/Qt-freetype-pcf.txt
+- Freetype 2 - zlib, Zlib (Qt module: Qt GUI): licenses/Qt-freetype-zlib.txt
+- Freetype 2, version 2.15.0, FTL (or GPL-2.0-only; FTL chosen) (Qt module: Qt GUI):
+    licenses/Qt-freetype.txt
+- glslang, version 16.3.0, BSD-3-Clause AND MIT (Khronos) AND Apache-2.0 AND GPL-3.0-or-
+    later WITH Bison-exception-2.2 AND AML-glslang (Qt module: Qt Shader Tools):
+    licenses/Qt-glslang.txt
+- HarfBuzz-NG, version 15.1.0, MIT (Qt module: Qt GUI): licenses/Qt-harfbuzz-ng.txt
+- JavaScriptCore Macro Assembler, BSD-2-Clause (Qt module: Qt Qml): licenses/Qt-masm.txt
+- libjpeg, IJG (Qt module: Qt Multimedia): licenses/Qt-ffmpeg-libjpeg.txt
+- LibJPEG-turbo, version 3.2.1, IJG AND BSD-3-Clause (Qt module: Qt GUI): licenses/Qt-
+    libjpeg.txt
+- LibPNG, version 1.6.59, libpng-2.0 (Qt module: Qt GUI): licenses/Qt-libpng.txt
+- libpsl - C library to handle the Public Suffix List, version
+    664f3dc85259ec65e30248a61fa1c45b7b0e4c3f, BSD-3-Clause (Qt module: Qt Network):
+    licenses/Qt-libpsl.txt
+- MD4, CC0-1.0 (public domain) (Qt module: Qt Core): licenses/Qt-md4.txt
+- MD4C, version 0.6.0, MIT (Qt module: Qt GUI): licenses/Qt-md4c.txt
+- MD5, CC0-1.0 (public domain) (Qt module: Qt Core): licenses/Qt-md5.txt
+- Mipmap generator for D3D12, version 0aa79bad78992da0b6a8279ddb9002c1753cb849, MIT (Qt
+    module: Qt GUI): licenses/Qt-rhi-miniengine-d3d12-mipmap.txt
+- Native Style for Android, Apache-2.0 (Qt module: Qt GUI): licenses/Qt-android-native-
+    style.txt
+- OpenGL ES 2 Headers, version Revision 27673, MIT (Qt module: Qt GUI): licenses/Qt-
+    opengl-es2-headers.txt
+- OpenGL Headers, version Revision 27684, MIT (Qt module: Qt GUI): licenses/Qt-opengl-
+    headers.txt
+- PCRE2 - Stack-less Just-In-Time Compiler, version 10.49, BSD-2-Clause (Qt module: Qt
+    Core): licenses/Qt-pcre2-sljit.txt
+- PCRE2, version 10.49, BSD-3-Clause WITH PCRE2-exception (Qt module: Qt Core):
+    licenses/Qt-pcre2.txt
+- Pixman, version 0.17.12, MIT (Qt module: Qt GUI): licenses/Qt-pixman.txt
+- QEventDispatcher on macOS, BSD-3-Clause (Qt module: Qt Core): licenses/Qt-
+    qeventdispatcher-cf.txt
+- Secure Hash Algorithm SHA-1, public domain (Qt module: Qt Core): licenses/Qt-sha1.txt
+- Secure Hash Algorithm SHA-3 - brg_endian, version 1.0.0, BSD-2-Clause (Brian Gladman
+    terms) (Qt module: Qt Core): licenses/Qt-sha3-endian.txt
+- Secure Hash Algorithm SHA-3 - Keccak, version 3.2, CC0-1.0 (Qt module: Qt Core):
+    licenses/Qt-sha3-keccak.txt
+- Secure Hash Algorithms SHA-384 and SHA-512, BSD-3-Clause (Qt module: Qt Core):
+    licenses/Qt-rfc6234.txt
+- Shadow values from Angular Material, MIT (Qt module: Qt Quick Controls): licenses/Qt-
+    shadow-angular-material.txt
+- Signalsmith Stretch, version 1.1.0, MIT (Qt module: Qt Multimedia): licenses/Qt-
+    signalsmith-stretch.txt
+- SipHash Algorithm, CC0-1.0 (Qt module: Qt Core): licenses/Qt-siphash.txt
+- Smooth Scaling Algorithm, BSD-2-Clause AND Imlib2 (Qt module: Qt GUI): licenses/Qt-
+    smooth-scaling-algorithm.txt
+- SPIRV-Cross, version 1a6169566c73d3da552748fc372fe2bbb856e46e, Apache-2.0 AND MIT
+    (Khronos old variant) (Qt module: Qt Shader Tools): licenses/Qt-spirvcross.txt
+- sRGB color profile icc file, ICC licence (Qt module: Qt GUI): licenses/Qt-icc-srgb-
+    color-profile.txt
+- The Public Suffix List, version 2026-05-14_08-35-31_UTC, MPL-2.0 (Qt module: Qt
+    Network): licenses/Qt-psl-data.txt
+- TinyCBOR, version 7.1, MIT (Qt module: Qt Core): licenses/Qt-tinycbor.txt
+- tl::expected, version 41d3e1f48d682992a2230b2a715bca38b848b269, CC0-1.0 (Qt module: Qt
+    Core): licenses/Qt-tlexpected.txt
+- Two-Level Segregated Fit, version v3.1, BSD-3-Clause (Qt module: Qt Multimedia):
+    licenses/Qt-tlsf.txt
+- Unicode Character Database (UCD), version 36, Unicode-3.0 (Qt module: Qt Core):
+    licenses/Qt-unicode-character-database.txt
+- Unicode Common Locale Data Repository (CLDR), version v48.2, Unicode-3.0 (Qt module: Qt
+    Core): licenses/Qt-unicode-cldr.txt
+- Vulkan API Registry, version 1.4.308, Apache-2.0 OR MIT (Qt module: Qt GUI):
+    licenses/Qt-vulkan-xml-spec.txt
+- Vulkan Memory Allocator, version 3.3.0, MIT (Qt module: Qt GUI): licenses/Qt-
+    vulkanmemoryallocator.txt
+- WebGradients, MIT (Qt module: Qt GUI): licenses/Qt-webgradients.txt
+- Wintab API, LCS-Telegraphics (permissive) (Qt module: Qt GUI): licenses/Qt-wintab.txt
+- X Server helper, X11 AND HPND-style (Qt module: Qt GUI): licenses/Qt-xserverhelper.txt
+- XCB-XInput, MIT (Qt module: Qt GUI): licenses/Qt-xcb-xinput.txt
+- Yoga, version 2.0.1, MIT (Qt module: Qt Quick): licenses/Qt-yoga.txt
+- zlib, Zlib (Qt module: Qt Multimedia): licenses/Qt-ffmpeg-zlib.txt
+
+5. Fonts, icons and tones
+==================================================
+The assets are in _internal\assets. They ship with their own licence texts: fonts Plus
+Jakarta Sans and Instrument Sans (SIL Open Font License 1.1) in
+_internal\assets\fonts\PlusJakartaSans\OFL.txt and
+_internal\assets\fonts\InstrumentSans\OFL.txt; icons from Google Material Symbols (Apache
+License 2.0) in _internal\assets\icons\LICENSE.
+Tones (CC0 1.0, public domain, from freesound.org): chime by psykoosiossi, synth by
+bluetshirt, marimba by joesh2, bird by Lunevix, ethereal by newagesoup (shortened to 3.0 s
+with a fade-out), hum by ludvique, chord by CAT-FOX_ALEX. No attribution is required; they
+are named here as thanks.
+
+6. budbattery
+==================================================
+budbattery is licensed under the Apache License 2.0. See the file LICENSE.
